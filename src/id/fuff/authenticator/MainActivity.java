@@ -63,6 +63,9 @@ public final class MainActivity extends Activity {
     private boolean unlocked, authenticating, busy, loadFailed, linking;
     private AccountLink accountLink;
     private int onboardingStep;
+    private FrameLayout stage;
+    private final Map<String, View> tourTargets = new LinkedHashMap<>();
+    private boolean drawingTour;
     private String search = "";
     private String celebration;
     private Scanner scanner;
@@ -179,7 +182,7 @@ public final class MainActivity extends Activity {
             renderFirstLogin();
             return;
         }
-        if (needsOnboarding()) {
+        if (needsOnboarding() && !drawingTour) {
             renderOnboarding();
             return;
         }
@@ -202,12 +205,12 @@ public final class MainActivity extends Activity {
                     }));
             section("Backup und Gerätewechsel");
             action(page, "Backup exportieren", false, () -> chooseFile(EXPORT));
-            action(page, "Backup importieren", false, () -> chooseFile(IMPORT));
+            if (hasLinkedAccount()) action(page, "Backup importieren", false, () -> chooseFile(IMPORT));
             section("Darstellung");
             if (!preferences.getString("linked_name", "").isEmpty()) {
                 action(page, "Einführung erneut ansehen", false, () -> {
                     onboardingStep = 0;
-                    preferences.edit().remove("tour_v2_complete").apply();
+                    preferences.edit().remove("tour_v3_complete").apply();
                     render();
                 });
             }
@@ -224,7 +227,9 @@ public final class MainActivity extends Activity {
             }
             action(page, "Code hinzufügen", true, this::addMenu);
             if (!entries.isEmpty()) {
-                field(page, "Konten suchen", search, false).addTextChangedListener(new TextWatcher() {
+                EditText searchField = field(page, "Konten suchen", search, false);
+                tourTargets.put("search", searchField);
+                searchField.addTextChangedListener(new TextWatcher() {
                     @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
                     @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
                         search = value.toString();
@@ -244,7 +249,7 @@ public final class MainActivity extends Activity {
         LinearLayout nav = new LinearLayout(this);
         nav.setGravity(Gravity.CENTER);
         nav.setPadding(dp(6), dp(6), dp(6), dp(8));
-        nav.setBackgroundColor(CARD);
+        nav.setBackgroundColor(0x00000000);
         for (Screen target : Screen.values()) {
             boolean selected = screen == target;
             Button tab = button(target.label, false, () -> {
@@ -263,7 +268,10 @@ public final class MainActivity extends Activity {
             tab.setPadding(dp(2), dp(7), dp(2), dp(7));
             tab.setMinHeight(dp(56));
             tab.setSelected(selected);
-            if (selected) tab.setBackground(background(0xff36313f, 16));
+            tab.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x30ffffff),
+                    background(selected ? 0x403e354b : 0x00000000, 18), background(WHITE, 18)));
+            tourTargets.put(target.name(), tab);
             if (preview) {
                 tab.setClickable(false);
                 tab.setFocusable(false);
@@ -294,51 +302,83 @@ public final class MainActivity extends Activity {
         {"Bereit für deinen ersten Code", "Unter Einstellungen kannst du diese Einführung später erneut öffnen."}
     };
 
+    private boolean hasLinkedAccount() {
+        return !preferences.getString("linked_name", "").isEmpty();
+    }
+
     private boolean needsFirstLogin() {
         return !preferences.getBoolean("onboarding_complete", false)
-                && entries.isEmpty() && preferences.getString("linked_name", "").isEmpty();
+                && entries.isEmpty() && !hasLinkedAccount();
     }
 
     private boolean needsOnboarding() {
-        return !preferences.getBoolean("tour_v2_complete", false)
-                && !preferences.getString("linked_name", "").isEmpty();
+        return !preferences.getBoolean("tour_v3_complete", false) && hasLinkedAccount();
     }
 
     private void renderFirstLogin() {
         frame("Mit Fuff ID anmelden");
+        page.setGravity(Gravity.CENTER);
         presentFuffel("fuffel.webp");
-        note(page, "Melde dich zuerst bei Fuff ID an. Danach führt dich Fuffel durch die App.");
+        note(page, "Verbinde dein Fuff-ID-Konto, um Fuff Codes einzurichten.");
         if (linking) {
             text(page, "Anmeldung wird geprüft …", 15, GRAY, false)
                     .setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         } else {
             action(page, "Mit Fuff ID anmelden", true, this::startLink);
-            action(page, "Backup wiederherstellen", false, () -> chooseFile(IMPORT));
-            note(page, "Mit einem Backup kannst du deine Codes wiederherstellen, wenn du sie für die Anmeldung brauchst.");
         }
     }
 
     private void renderOnboarding() {
         screen = onboardingStep == 9 ? Screen.PROFILE
-                : onboardingStep >= 11 && onboardingStep <= 13 ? Screen.SETTINGS : Screen.CODES;
+                : onboardingStep >= 11 && onboardingStep <= 14 ? Screen.SETTINGS : Screen.CODES;
+        drawingTour = true;
+        try {
+            render();
+        } finally {
+            drawingTour = false;
+        }
         String[] step = TOUR[onboardingStep];
-        frame(step[0]);
-        text(page, "Schritt " + (onboardingStep + 1) + " von " + TOUR.length, 13, GRAY, true)
-                .setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        presentFuffel(onboardingStep == TOUR.length - 1 ? "fuffel-done.webp" : "fuffel.webp");
-        note(page, step[1]);
-        boolean last = onboardingStep == TOUR.length - 1;
-        action(page, last ? "Zu meinen Codes" : "Weiter", true,
-                last ? this::finishOnboarding : () -> moveOnboarding(1));
-        if (onboardingStep > 0) action(page, "Zurück", false, () -> moveOnboarding(-1));
-        if (!last) action(page, "Einführung überspringen", false, this::finishOnboarding);
-        renderNavigation(true);
-    }
+        String[] targetNames = {"title", "CODES", "Code hinzufügen", "Code hinzufügen", "Code hinzufügen",
+                "timer", "first-code", "search", "Eintrag bearbeiten", "PROFILE", "CODES", locked()
+                ? "App-Sperre ausschalten" : "App-Sperre einschalten",
+                "Backup exportieren", "Backup importieren", "Einführung erneut ansehen"};
+        View target = tourTargets.get(targetNames[onboardingStep]);
+        boolean emptyCodeStep = target == null && screen == Screen.CODES && onboardingStep >= 5 && onboardingStep <= 8;
+        if (emptyCodeStep) target = tourTargets.get("Code hinzufügen");
+        if (target == null) target = tourTargets.get(screen.name());
 
-    private void moveOnboarding(int direction) {
-        onboardingStep += direction;
-        render();
-        animatePage();
+        LinearLayout card = column();
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.setPadding(dp(16), dp(12), dp(16), dp(12));
+        card.setBackground(background(CARD, 22));
+        text(card, (onboardingStep + 1) + " / " + TOUR.length, 13, GRAY, false);
+        text(card, step[0], 20, WHITE, true).setAccessibilityHeading(true);
+        note(card, emptyCodeStep ? "Sobald ein Code gespeichert ist: " + step[1] : step[1]);
+        boolean last = onboardingStep == TOUR.length - 1;
+        action(card, last ? "Zu meinen Codes" : "Weiter", true,
+                last ? this::finishOnboarding : () -> {
+                    onboardingStep++;
+                    render();
+                });
+        action(card, "Überspringen", false, this::finishOnboarding);
+        FrameLayout root = stage;
+        LinearLayout underlying = shell;
+        View anchor = target;
+        if (anchor == null) return;
+        underlying.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        underlying.getTouchables().forEach(view -> view.setFocusable(false));
+        anchor.post(() -> {
+            if (stage != root) return;
+            anchor.requestRectangleOnScreen(new android.graphics.Rect(0, 0,
+                    anchor.getWidth(), anchor.getHeight()), true);
+            root.post(() -> {
+                if (stage != root) return;
+                TourOverlay overlay = new TourOverlay(this, underlying, anchor, scrolling(card),
+                        preferences.getBoolean("fuffel", true) ? fuffel("fuffel.webp") : null);
+                root.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
+                card.announceForAccessibility(step[0]);
+            });
+        });
     }
 
     private void animatePage() {
@@ -349,7 +389,7 @@ public final class MainActivity extends Activity {
     }
 
     private void finishOnboarding() {
-        preferences.edit().putBoolean("tour_v2_complete", true).apply();
+        preferences.edit().putBoolean("tour_v3_complete", true).apply();
         onboardingStep = 0;
         screen = Screen.CODES;
         render();
@@ -474,7 +514,10 @@ public final class MainActivity extends Activity {
             code.setFocusable(true);
             code.setOnClickListener(view -> copy(entry));
             codeViews.put(entry, code);
-            timeViews.put(entry, text(row, "", 13, GRAY, false));
+            TextView time = text(row, "", 13, GRAY, false);
+            timeViews.put(entry, time);
+            tourTargets.putIfAbsent("first-code", code);
+            tourTargets.putIfAbsent("timer", time);
             action(row, "Eintrag bearbeiten", false, () -> edit(entry, true));
         }
         if (codeViews.isEmpty()) note(codeList, "Keine passenden Einträge.");
@@ -627,6 +670,7 @@ public final class MainActivity extends Activity {
     }
 
     private void chooseFile(int operation) {
+        if (operation == IMPORT && !hasLinkedAccount()) return;
         if (busy) return;
         if (operation == EXPORT && entries.isEmpty()) {
             notice("Füge zuerst einen Code hinzu.");
@@ -661,6 +705,7 @@ public final class MainActivity extends Activity {
     }
 
     private void passwordDialog(Uri uri, boolean exporting) {
+        if (!exporting && !hasLinkedAccount()) return;
         if (!unlocked || busy) return;
         LinearLayout form = column();
         form.setPadding(dp(20), 0, dp(20), 0);
@@ -744,10 +789,14 @@ public final class MainActivity extends Activity {
     private void frame(String title) {
         codeViews.clear();
         timeViews.clear();
+        tourTargets.clear();
+        stage = new FrameLayout(this);
+        stage.setBackgroundColor(DARK);
         shell = column();
+        shell.setHorizontalGravity(Gravity.CENTER_HORIZONTAL);
         shell.setBackgroundColor(DARK);
         LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setGravity(Gravity.CENTER);
         header.setPadding(dp(20), dp(12), dp(20), dp(12));
         ImageView mark = new ImageView(this);
         mark.setImageResource(R.drawable.mark);
@@ -758,9 +807,16 @@ public final class MainActivity extends Activity {
         shell.addView(header);
         page = column();
         page.setPadding(dp(20), dp(6), dp(20), dp(20));
-        shell.addView(scrolling(page), new LinearLayout.LayoutParams(-1, 0, 1));
-        text(page, title, 32, WHITE, true).setAccessibilityHeading(true);
-        setContentView(shell);
+        page.setHorizontalGravity(Gravity.CENTER_HORIZONTAL);
+        ScrollView scroll = scrolling(page);
+        scroll.setFillViewport(true);
+        shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        TextView heading = text(page, title, 32, WHITE, true);
+        heading.setGravity(Gravity.CENTER);
+        heading.setAccessibilityHeading(true);
+        tourTargets.put("title", heading);
+        stage.addView(shell, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(stage);
     }
 
     private void presentFuffel(String asset) {
@@ -820,7 +876,9 @@ public final class MainActivity extends Activity {
     private void action(LinearLayout parent, String label, boolean primary, Runnable callback) {
         LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(-1, -2);
         space.topMargin = dp(8);
-        parent.addView(button(label, primary, callback), space);
+        Button action = button(label, primary, callback);
+        parent.addView(action, space);
+        tourTargets.put(label, action);
     }
 
     private Button button(String label, boolean primary, Runnable callback) {
@@ -837,7 +895,9 @@ public final class MainActivity extends Activity {
     }
 
     private void note(LinearLayout parent, String label) {
-        text(parent, label, 15, GRAY, false).setPadding(0, dp(7), 0, dp(10));
+        TextView copy = text(parent, label, 15, GRAY, false);
+        copy.setGravity(Gravity.CENTER);
+        copy.setPadding(0, dp(7), 0, dp(10));
     }
 
     private TextView text(LinearLayout parent, String label, int size, int color, boolean bold) {
