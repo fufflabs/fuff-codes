@@ -51,7 +51,15 @@ public final class MainActivity extends Activity {
     private SharedPreferences preferences;
     private List<Entry> entries = new ArrayList<>();
     private LinearLayout shell, page, codeList;
-    private boolean settings, unlocked, authenticating, busy, loadFailed;
+    private enum Screen {
+        CODES("Codes"), PROFILE("Profil"), SETTINGS("Einstellungen");
+        final String label;
+        Screen(String label) { this.label = label; }
+    }
+
+    private Screen screen = Screen.CODES;
+    private boolean unlocked, authenticating, busy, loadFailed, linking;
+    private AccountLink accountLink;
     private String search = "";
     private String celebration;
     private Scanner scanner;
@@ -72,8 +80,16 @@ public final class MainActivity extends Activity {
         getWindow().setNavigationBarColor(DARK);
         preferences = getSharedPreferences("settings", MODE_PRIVATE);
         vault = new Vault(this);
+        accountLink = new AccountLink(preferences);
+        if (AccountLink.callback(getIntent().getData())) screen = Screen.PROFILE;
         if (!locked()) unlock();
         else lockScreen();
+        finishLink(getIntent().getData());
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        finishLink(intent.getData());
     }
 
     @Override protected void onResume() {
@@ -129,7 +145,7 @@ public final class MainActivity extends Activity {
         }
         authenticating = true;
         unlockSignal = new CancellationSignal();
-        new BiometricPrompt.Builder(this).setTitle("Fuff Authenticator entsperren")
+        new BiometricPrompt.Builder(this).setTitle("Fuff Codes entsperren")
                 .setAllowedAuthenticators(methods).build().authenticate(unlockSignal, getMainExecutor(),
                 new BiometricPrompt.AuthenticationCallback() {
                     @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
@@ -144,7 +160,7 @@ public final class MainActivity extends Activity {
 
     private void render() {
         if (!unlocked) return;
-        frame(settings ? "Einstellungen" : "Codes");
+        frame(screen.label);
         if (loadFailed) {
             note(page, "Der Tresor konnte nicht geöffnet werden. Vorhandene Daten bleiben erhalten.");
             action(page, "Erneut versuchen", true, this::unlock);
@@ -156,15 +172,20 @@ public final class MainActivity extends Activity {
             success.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             celebration = null;
         }
-        if (settings) {
+        if (screen == Screen.PROFILE) {
+            renderProfile();
+        } else if (screen == Screen.SETTINGS) {
             note(page, "Deine Schlüssel bleiben auf diesem Gerät.");
+            section("Schutz");
             action(page, locked() ? "App-Sperre ausschalten" : "App-Sperre einschalten", false,
                     () -> authenticate(() -> {
                         preferences.edit().putBoolean("lock", !locked()).apply();
                         render();
                     }));
+            section("Backup und Gerätewechsel");
             action(page, "Backup exportieren", false, () -> chooseFile(EXPORT));
             action(page, "Backup importieren", false, () -> chooseFile(IMPORT));
+            section("Darstellung");
             boolean cloud = preferences.getBoolean("fuffel", true);
             action(page, cloud ? "Fuffel ausblenden" : "Fuffel anzeigen", false, () -> {
                 preferences.edit().putBoolean("fuffel", !cloud).apply();
@@ -173,7 +194,8 @@ public final class MainActivity extends Activity {
         } else {
             if (entries.isEmpty()) {
                 presentFuffel("fuffel.webp");
-                note(page, "Füge deinen ersten Code hinzu. Deine Einmalcodes funktionieren auch offline.");
+                section("Dein erster Einmalcode");
+                note(page, "Scanne den QR-Code eines Dienstes oder gib seinen Schlüssel ein.");
             }
             action(page, "Code hinzufügen", true, this::addMenu);
             if (!entries.isEmpty()) {
@@ -192,22 +214,104 @@ public final class MainActivity extends Activity {
         }
         LinearLayout nav = new LinearLayout(this);
         nav.setGravity(Gravity.CENTER);
-        nav.setPadding(dp(16), dp(6), dp(16), dp(8));
-        for (String label : new String[]{"Codes", "Einstellungen"}) {
-            boolean target = label.equals("Einstellungen");
-            Button button = button(label, settings == target, () -> {
-                if (settings == target) return;
-                settings = target;
+        nav.setPadding(dp(6), dp(6), dp(6), dp(8));
+        nav.setBackgroundColor(CARD);
+        for (Screen target : Screen.values()) {
+            boolean selected = screen == target;
+            Button tab = button(target.label, false, () -> {
+                if (screen == target) return;
+                screen = target;
                 render();
                 if (ValueAnimator.areAnimatorsEnabled()) {
-                    page.setAlpha(.65f);
+                    page.setAlpha(.78f);
                     page.animate().alpha(1).setDuration(150).start();
                 }
             });
-            button.setSelected(settings == target);
-            nav.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
+            tab.setTextSize(13);
+            tab.setTextColor(selected ? WHITE : GRAY);
+            tab.setPadding(dp(2), dp(6), dp(2), dp(6));
+            tab.setSelected(selected);
+            if (selected) tab.setBackground(background(0xff36313f, 16));
+            LinearLayout.LayoutParams slot = new LinearLayout.LayoutParams(0, -2, 1);
+            slot.setMargins(dp(2), 0, dp(2), 0);
+            nav.addView(tab, slot);
         }
         shell.addView(nav);
+    }
+
+    private void section(String title) {
+        TextView heading = text(page, title, 14, GRAY, true);
+        heading.setPadding(0, dp(18), 0, dp(4));
+        heading.setAccessibilityHeading(true);
+    }
+
+    private void renderProfile() {
+        String name = preferences.getString("linked_name", "");
+        LinearLayout profile = column();
+        profile.setBackground(background(CARD, 20));
+        profile.setPadding(dp(16), dp(16), dp(16), dp(16));
+        page.addView(profile);
+        text(profile, "Fuff ID", 14, 0xffd2b7ff, true);
+        text(profile, name.isEmpty() ? "Konto verbinden" : name, 23, WHITE, true);
+        note(profile, name.isEmpty() ? "Melde dich bei Fuff ID an, um dein Profil hier zu sehen."
+                : "Dieses Profil wurde von Fuff ID übernommen.");
+        note(page, "Deine Einmalcodes bleiben auf diesem Gerät. Du kannst sie jederzeit offline nutzen.");
+        if (linking) {
+            text(page, "Verbindung wird geprüft …", 15, GRAY, false)
+                    .setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        } else if (name.isEmpty()) {
+            action(page, "Mit Fuff ID verbinden", true, this::startLink);
+        } else {
+            section("Kontoverbindung");
+            action(page, "Profil aktualisieren", false, this::startLink);
+            action(page, "Verbindung trennen", false, () -> show(new AlertDialog.Builder(this)
+                    .setTitle("Verbindung trennen?")
+                    .setMessage("Das Profil wird aus Fuff Codes entfernt. Deine Einmalcodes bleiben erhalten.")
+                    .setNegativeButton("Abbrechen", null)
+                    .setPositiveButton("Trennen", (dialog, button) -> {
+                        preferences.edit().remove("linked_name").apply();
+                        render();
+                    })));
+        }
+    }
+
+    private void startLink() {
+        if (linking) return;
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, accountLink.start())
+                    .addCategory(Intent.CATEGORY_BROWSABLE);
+            startActivity(intent);
+        } catch (RuntimeException error) {
+            notice("Fuff ID konnte nicht geöffnet werden.");
+        }
+    }
+
+    private void finishLink(Uri uri) {
+        if (!AccountLink.callback(uri) || linking) return;
+        linking = true;
+        screen = Screen.PROFILE;
+        if (unlocked) render();
+        worker.execute(() -> {
+            String name = null;
+            boolean failed = false;
+            try {
+                name = accountLink.finish(uri);
+                if (name != null && !preferences.edit().putString("linked_name", name).commit()) {
+                    throw new IllegalStateException();
+                }
+            } catch (Exception error) {
+                failed = true;
+            }
+            String message = failed ? "Verbindung fehlgeschlagen. Starte die Anmeldung erneut."
+                    : name == null ? "Anmeldung abgebrochen." : "Fuff ID verbunden.";
+            runOnUiThread(() -> {
+                linking = false;
+                if (unlocked && !isDestroyed() && !isFinishing()) {
+                    render();
+                    notice(message);
+                }
+            });
+        });
     }
 
     private void fillCodes() {
@@ -502,8 +606,16 @@ public final class MainActivity extends Activity {
         timeViews.clear();
         shell = column();
         shell.setBackgroundColor(DARK);
-        TextView brand = text(shell, "Fuff Authenticator", 17, WHITE, true);
-        brand.setPadding(dp(20), dp(16), dp(20), dp(12));
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(20), dp(12), dp(20), dp(12));
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.drawable.mark);
+        mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        header.addView(mark, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        TextView brand = text(header, "Fuff Codes", 18, WHITE, true);
+        brand.setPadding(dp(10), 0, 0, 0);
+        shell.addView(header);
         page = column();
         page.setPadding(dp(20), dp(6), dp(20), dp(20));
         shell.addView(scrolling(page), new LinearLayout.LayoutParams(-1, 0, 1));

@@ -1,10 +1,12 @@
-# Fuff Authenticator
+# Fuff Codes
 
 Eigenständige Android-App ab Android 11. Die App erzeugt TOTP-Codes offline, scannt lokale Einrichtungs-QR-Codes und akzeptiert manuell eingegebene Base32-Schlüssel. Der Tresor liegt im privaten No-Backup-Verzeichnis. Sein AES-GCM-Schlüssel liegt im Android Keystore. Die optionale App-Sperre nutzt Android-Biometrie oder die Gerätesperre.
 
 Ein Gerätewechsel erfolgt über eine explizit exportierte, passwortgeschützte Datei. Die Dateien verwenden AES-GCM und eine mit PBKDF2-HMAC-SHA-256 abgeleitete Schlüssellänge von 256 Bit. Import prüft die Authentizität der Datei, bevor Einträge angezeigt oder gespeichert werden. Vorhandene Einträge mit gleicher ID oder gleichen TOTP-Parametern bleiben erhalten.
 
-Die separate Paketkennung lautet `id.fuff.authenticator`. Das Konto von Fuff ID bleibt für alle Tresorfunktionen optional. Die App-Version 0.1.0 enthält noch keine Fuff-ID-Verknüpfung und kein offizielles Label in der Fuff-ID-Freigabe. Für diese Etappe sind ein registrierter OIDC-Client, ein verifizierter HTTPS-App-Link und ein belastbarer Nachweis der aufrufenden App nötig. Die App verwendet in dieser Version keine Internetberechtigung.
+Die Paketkennung lautet `id.fuff.authenticator`. Unter **Profil** lässt sich Fuff ID optional verbinden. Die Anmeldung öffnet einen verifizierten Android App Link oder den Systembrowser. Fuff ID gibt nur die Konto-ID und den Benutzernamen frei. Die App speichert den Benutzernamen auf dem Gerät. Der Einmalcode-Tresor ist unabhängig von der Kontoverbindung.
+
+Für den Rücksprung direkt aus der Fuff-ID-App ist Fuff ID ab 1.0.27 vorgesehen. Der verifizierte HTTPS-Rücksprung und die Rücksprungseite sind auf dem Fuff-ID-Server hinterlegt. Ein verifiziertes Label „Offizielle Fuff-App“ setzt einen eigenständigen Nachweis der aufrufenden App voraus.
 
 ## Bauen
 
