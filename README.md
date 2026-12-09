@@ -6,7 +6,7 @@ Ein Gerätewechsel erfolgt über eine explizit exportierte, passwortgeschützte 
 
 Die Paketkennung lautet `id.fuff.authenticator`. Die Einführung erklärt Einmalcodes, Sicherung und App-Sperre. Fuff ID lässt sich direkt in der Einführung oder später unter **Profil** optional verbinden. Die Anmeldung öffnet einen verifizierten Android App Link oder den Systembrowser. Fuff ID gibt nur die Konto-ID und den Benutzernamen frei. Die App speichert den Benutzernamen auf dem Gerät. Der Einmalcode-Tresor ist unabhängig von der Kontoverbindung.
 
-Für den Rücksprung direkt aus der Fuff-ID-App ist Fuff ID ab 1.0.27 vorgesehen. Der verifizierte HTTPS-Rücksprung und die Rücksprungseite sind auf dem Fuff-ID-Server hinterlegt. Ein verifiziertes Label „Offizielle Fuff-App“ setzt einen eigenständigen Nachweis der aufrufenden App voraus.
+Für den Rücksprung direkt aus der Fuff-ID-App ist Fuff ID ab 1.0.28 vorgesehen. Der verifizierte HTTPS-Rücksprung und die Rücksprungseite sind auf dem Fuff-ID-Server hinterlegt. Fuff ID zeigt „Offizielle Fuff-App“ nach Prüfung des Android-Aufrufers und seiner Signatur. Im Browser erscheint dieses Badge nicht.
 
 ## Bauen
 

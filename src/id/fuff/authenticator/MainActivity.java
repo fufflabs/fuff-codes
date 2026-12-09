@@ -41,7 +41,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
-    private static final int EXPORT = 10, IMPORT = 11, CAMERA = 12;
+    private static final int EXPORT = 10, IMPORT = 11, CAMERA = 12, OFFICIAL_LOGIN = 13;
     private static final int WHITE = 0xfffafafa, GRAY = 0xffbdbdc4, DARK = 0xff09090b, CARD = 0xff1a1a1e;
     private final Handler timer = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -52,9 +52,11 @@ public final class MainActivity extends Activity {
     private List<Entry> entries = new ArrayList<>();
     private LinearLayout shell, page, codeList;
     private enum Screen {
-        CODES("Codes"), PROFILE("Profil"), SETTINGS("Einstellungen");
+        CODES("Codes", R.drawable.nav_codes), PROFILE("Profil", R.drawable.nav_profile),
+        SETTINGS("Einstellungen", R.drawable.nav_settings);
         final String label;
-        Screen(String label) { this.label = label; }
+        final int icon;
+        Screen(String label, int icon) { this.label = label; this.icon = icon; }
     }
 
     private Screen screen = Screen.CODES;
@@ -80,7 +82,7 @@ public final class MainActivity extends Activity {
         getWindow().setStatusBarColor(DARK);
         getWindow().setNavigationBarColor(DARK);
         preferences = getSharedPreferences("settings", MODE_PRIVATE);
-        if (state != null) onboardingStep = Math.max(0, Math.min(2, state.getInt("onboarding_step")));
+        if (state != null) onboardingStep = Math.max(0, Math.min(TOUR.length - 1, state.getInt("tour_step")));
         vault = new Vault(this);
         accountLink = new AccountLink(preferences);
         if (AccountLink.callback(getIntent().getData())) screen = Screen.PROFILE;
@@ -91,7 +93,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        state.putInt("onboarding_step", onboardingStep);
+        state.putInt("tour_step", onboardingStep);
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -173,6 +175,10 @@ public final class MainActivity extends Activity {
             action(page, "Erneut versuchen", true, this::unlock);
             return;
         }
+        if (needsFirstLogin()) {
+            renderFirstLogin();
+            return;
+        }
         if (needsOnboarding()) {
             renderOnboarding();
             return;
@@ -198,6 +204,13 @@ public final class MainActivity extends Activity {
             action(page, "Backup exportieren", false, () -> chooseFile(EXPORT));
             action(page, "Backup importieren", false, () -> chooseFile(IMPORT));
             section("Darstellung");
+            if (!preferences.getString("linked_name", "").isEmpty()) {
+                action(page, "Einführung erneut ansehen", false, () -> {
+                    onboardingStep = 0;
+                    preferences.edit().remove("tour_v2_complete").apply();
+                    render();
+                });
+            }
             boolean cloud = preferences.getBoolean("fuffel", true);
             action(page, cloud ? "Fuffel ausblenden" : "Fuffel anzeigen", false, () -> {
                 preferences.edit().putBoolean("fuffel", !cloud).apply();
@@ -224,6 +237,10 @@ public final class MainActivity extends Activity {
                 fillCodes();
             }
         }
+        renderNavigation(false);
+    }
+
+    private void renderNavigation(boolean preview) {
         LinearLayout nav = new LinearLayout(this);
         nav.setGravity(Gravity.CENTER);
         nav.setPadding(dp(6), dp(6), dp(6), dp(8));
@@ -234,16 +251,24 @@ public final class MainActivity extends Activity {
                 if (screen == target) return;
                 screen = target;
                 render();
-                if (ValueAnimator.areAnimatorsEnabled()) {
-                    page.setAlpha(.78f);
-                    page.animate().alpha(1).setDuration(150).start();
-                }
+                animatePage();
             });
-            tab.setTextSize(13);
+            android.graphics.drawable.Drawable icon = getDrawable(target.icon).mutate();
+            icon.setTint(selected ? WHITE : GRAY);
+            icon.setBounds(0, 0, dp(21), dp(21));
+            tab.setCompoundDrawables(null, icon, null, null);
+            tab.setCompoundDrawablePadding(dp(4));
+            tab.setTextSize(12);
             tab.setTextColor(selected ? WHITE : GRAY);
-            tab.setPadding(dp(2), dp(6), dp(2), dp(6));
+            tab.setPadding(dp(2), dp(7), dp(2), dp(7));
+            tab.setMinHeight(dp(56));
             tab.setSelected(selected);
             if (selected) tab.setBackground(background(0xff36313f, 16));
+            if (preview) {
+                tab.setClickable(false);
+                tab.setFocusable(false);
+                tab.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            }
             LinearLayout.LayoutParams slot = new LinearLayout.LayoutParams(0, -2, 1);
             slot.setMargins(dp(2), 0, dp(2), 0);
             nav.addView(tab, slot);
@@ -251,42 +276,72 @@ public final class MainActivity extends Activity {
         shell.addView(nav);
     }
 
-    private boolean needsOnboarding() {
+    private static final String[][] TOUR = {
+        {"Willkommen bei Fuff Codes", "Fuffel zeigt dir, wo du deine Einmalcodes und Einstellungen findest."},
+        {"Der Tab Codes", "Hier stehen alle gespeicherten Konten und ihre aktuellen Einmalcodes."},
+        {"Code hinzufügen", "Tippe auf „Code hinzufügen“, um ein neues Konto einzurichten."},
+        {"QR-Code scannen", "Scanne den Einrichtungs-QR-Code, den dir der jeweilige Dienst zeigt."},
+        {"Schlüssel eingeben", "Du kannst den geheimen Schlüssel auch eintippen und dem Eintrag einen Namen geben."},
+        {"Zeit im Blick", "Die Anzeige unter jedem Code zeigt dir, wann der nächste Code beginnt."},
+        {"Code kopieren", "Tippe auf einen Code, um ihn in das Anmeldefeld des Dienstes einzufügen."},
+        {"Konten suchen", "Suche nach dem Dienst oder Kontonamen, um einen Eintrag schnell zu finden."},
+        {"Favoriten", "Markiere wichtige Konten beim Bearbeiten. Sie stehen dann oben."},
+        {"Dein Profil", "Hier siehst du den verbundenen Fuff-ID-Benutzernamen und verwaltest die Verbindung."},
+        {"Offline verfügbar", "Dein Handy berechnet die Einmalcodes auch im Flugmodus."},
+        {"App-Sperre", "Unter Einstellungen kannst du deinen Tresor per Fingerabdruck oder Geräte-PIN schützen."},
+        {"Backup erstellen", "Exportiere eine verschlüsselte Backup-Datei und bewahre ihr Passwort getrennt auf."},
+        {"Gerät wechseln", "Importiere deine Backup-Datei auf dem neuen Handy. Vorhandene Einträge bleiben erhalten."},
+        {"Bereit für deinen ersten Code", "Unter Einstellungen kannst du diese Einführung später erneut öffnen."}
+    };
+
+    private boolean needsFirstLogin() {
         return !preferences.getBoolean("onboarding_complete", false)
                 && entries.isEmpty() && preferences.getString("linked_name", "").isEmpty();
     }
 
-    private void renderOnboarding() {
-        String[] titles = {"Willkommen bei Fuff Codes", "Deine Codes bleiben bei dir", "Mit Fuff ID anmelden"};
-        frame(titles[onboardingStep]);
-        presentFuffel(onboardingStep == 2 ? "fuffel-done.webp" : "fuffel.webp");
+    private boolean needsOnboarding() {
+        return !preferences.getBoolean("tour_v2_complete", false)
+                && !preferences.getString("linked_name", "").isEmpty();
+    }
 
-        if (onboardingStep == 0) {
-            note(page, "Scanne den Einrichtungs-QR-Code eines Dienstes oder gib seinen geheimen Schlüssel ein.");
-            note(page, "Danach erstellt Fuff Codes deine Einmalcodes auch ohne Internet.");
-        } else if (onboardingStep == 1) {
-            note(page, "Dein Tresor bleibt auf diesem Gerät. Eine verschlüsselte Backup-Datei hilft dir beim Gerätewechsel.");
-            note(page, "In den Einstellungen kannst du den Tresor mit Fingerabdruck oder Geräte-PIN schützen.");
+    private void renderFirstLogin() {
+        frame("Mit Fuff ID anmelden");
+        presentFuffel("fuffel.webp");
+        note(page, "Melde dich zuerst bei Fuff ID an. Danach führt dich Fuffel durch die App.");
+        if (linking) {
+            text(page, "Anmeldung wird geprüft …", 15, GRAY, false)
+                    .setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         } else {
-            note(page, "Fuff ID öffnet sich zur Bestätigung. Danach siehst du deinen Benutzernamen unter Profil.");
-            if (linking) {
-                text(page, "Anmeldung wird geprüft …", 15, GRAY, false)
-                        .setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-                return;
-            }
             action(page, "Mit Fuff ID anmelden", true, this::startLink);
-            action(page, "Ohne Anmeldung fortfahren", false, this::finishOnboarding);
+            action(page, "Backup wiederherstellen", false, () -> chooseFile(IMPORT));
+            note(page, "Mit einem Backup kannst du deine Codes wiederherstellen, wenn du sie für die Anmeldung brauchst.");
         }
-        if (onboardingStep < 2) {
-            action(page, "Weiter", true, () -> moveOnboarding(1));
-            action(page, "Einführung überspringen", false, this::finishOnboarding);
-        }
+    }
+
+    private void renderOnboarding() {
+        screen = onboardingStep == 9 ? Screen.PROFILE
+                : onboardingStep >= 11 && onboardingStep <= 13 ? Screen.SETTINGS : Screen.CODES;
+        String[] step = TOUR[onboardingStep];
+        frame(step[0]);
+        text(page, "Schritt " + (onboardingStep + 1) + " von " + TOUR.length, 13, GRAY, true)
+                .setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        presentFuffel(onboardingStep == TOUR.length - 1 ? "fuffel-done.webp" : "fuffel.webp");
+        note(page, step[1]);
+        boolean last = onboardingStep == TOUR.length - 1;
+        action(page, last ? "Zu meinen Codes" : "Weiter", true,
+                last ? this::finishOnboarding : () -> moveOnboarding(1));
         if (onboardingStep > 0) action(page, "Zurück", false, () -> moveOnboarding(-1));
+        if (!last) action(page, "Einführung überspringen", false, this::finishOnboarding);
+        renderNavigation(true);
     }
 
     private void moveOnboarding(int direction) {
         onboardingStep += direction;
         render();
+        animatePage();
+    }
+
+    private void animatePage() {
         if (ValueAnimator.areAnimatorsEnabled()) {
             page.setAlpha(.8f);
             page.animate().alpha(1).setDuration(150).start();
@@ -294,7 +349,8 @@ public final class MainActivity extends Activity {
     }
 
     private void finishOnboarding() {
-        preferences.edit().putBoolean("onboarding_complete", true).apply();
+        preferences.edit().putBoolean("tour_v2_complete", true).apply();
+        onboardingStep = 0;
         screen = Screen.CODES;
         render();
     }
@@ -340,9 +396,28 @@ public final class MainActivity extends Activity {
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW, accountLink.start())
                     .addCategory(Intent.CATEGORY_BROWSABLE);
+            if (hasCurrentFuffId()) {
+                intent.setPackage("id.fuff.account");
+                try {
+                    startActivityForResult(intent, OFFICIAL_LOGIN);
+                    return;
+                } catch (android.content.ActivityNotFoundException ignored) {
+                    intent.setPackage(null);
+                }
+            }
             startActivity(intent);
         } catch (RuntimeException error) {
             notice("Fuff ID konnte nicht geöffnet werden.");
+        }
+    }
+
+    private boolean hasCurrentFuffId() {
+        PackageManager manager = getPackageManager();
+        try {
+            return manager.getPackageInfo("id.fuff.account", 0).getLongVersionCode() >= 29
+                    && manager.checkSignatures(getPackageName(), "id.fuff.account") == PackageManager.SIGNATURE_MATCH;
+        } catch (PackageManager.NameNotFoundException missing) {
+            return false;
         }
     }
 
@@ -571,6 +646,10 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == OFFICIAL_LOGIN) {
+            if (result == RESULT_OK && data != null) finishLink(data.getData());
+            return;
+        }
         if (request != EXPORT && request != IMPORT) return;
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Runnable open = () -> passwordDialog(data.getData(), request == EXPORT);
