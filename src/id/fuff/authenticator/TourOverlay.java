@@ -17,6 +17,10 @@ import android.widget.ScrollView;
 
 final class TourOverlay extends FrameLayout {
     private final RectF focus;
+    private final RectF outline = new RectF();
+    private final Path cutout = new Path();
+    private final RectF from;
+    private final float previousCloudX, previousCloudY;
     private final View target;
     private final int clipLeft;
     private final int clipTop;
@@ -24,7 +28,7 @@ final class TourOverlay extends FrameLayout {
     private final ImageView cloud;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    TourOverlay(Context context, View background, View target, ScrollView controls, ImageView cloud) {
+    TourOverlay(Context context, View background, View target, ScrollView controls, ImageView cloud, TourOverlay previous) {
         super(context);
         this.target = target;
         this.controls = controls;
@@ -42,9 +46,13 @@ final class TourOverlay extends FrameLayout {
         focus = new RectF(visible);
         focus.offset(targetPosition[0] - backgroundPosition[0],
                 targetPosition[1] - backgroundPosition[1]);
+        from = previous == null ? new RectF(focus) : new RectF(previous.outline);
+        outline.set(from);
+        previousCloudX = previous == null || previous.cloud == null ? Float.NaN : previous.cloud.getX();
+        previousCloudY = previous == null || previous.cloud == null ? Float.NaN : previous.cloud.getY();
         if (Build.VERSION.SDK_INT >= 31) {
             background.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(
-                    dp(9), dp(9), android.graphics.Shader.TileMode.CLAMP));
+                    dp(4), dp(4), android.graphics.Shader.TileMode.CLAMP));
         }
         addView(controls, new LayoutParams(-1, -2, Gravity.TOP));
         if (cloud != null) addView(cloud, new LayoutParams(dp(82), dp(59)));
@@ -64,6 +72,22 @@ final class TourOverlay extends FrameLayout {
         panel.topMargin = above ? Math.max(inset, (int) focus.top - inset - panel.height)
                 : Math.max(inset, Math.min((int) focus.bottom + inset, getHeight() - panel.height - inset));
         controls.setLayoutParams(panel);
+        if (ValueAnimator.areAnimatorsEnabled() && !from.equals(focus)) {
+            // Fusch animates all four highlight bounds together over 200 ms.
+            ValueAnimator move = ValueAnimator.ofFloat(0, 1);
+            move.setDuration(220);
+            move.setInterpolator(new PathInterpolator(.22f, 1, .36f, 1));
+            move.addUpdateListener(animation -> {
+                float t = (float) animation.getAnimatedValue();
+                outline.set(lerp(from.left, focus.left, t), lerp(from.top, focus.top, t),
+                        lerp(from.right, focus.right, t), lerp(from.bottom, focus.bottom, t));
+                invalidate();
+            });
+            move.start();
+        } else {
+            outline.set(focus);
+            invalidate();
+        }
         if (cloud == null) return;
         float x = Math.max(inset, Math.min(focus.centerX() - dp(41), getWidth() - dp(82) - inset));
         float centered = (getWidth() - dp(82)) / 2f;
@@ -75,8 +99,8 @@ final class TourOverlay extends FrameLayout {
         cloud.setX(x);
         cloud.setY(y);
         if (ValueAnimator.areAnimatorsEnabled()) {
-            cloud.setX(centered);
-            cloud.setY((getHeight() - dp(59)) / 2f);
+            cloud.setX(Float.isNaN(previousCloudX) ? centered : previousCloudX);
+            cloud.setY(Float.isNaN(previousCloudY) ? (getHeight() - dp(59)) / 2f : previousCloudY);
             cloud.setAlpha(.75f);
             cloud.animate().x(x).y(y).alpha(1).setDuration(250)
                     .setInterpolator(new PathInterpolator(.22f, 1, .36f, 1)).start();
@@ -85,12 +109,16 @@ final class TourOverlay extends FrameLayout {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        canvas.drawColor(0xb807060a);
         float radius = dp(12);
-        Path shape = new Path();
-        shape.addRoundRect(focus, radius, radius, Path.Direction.CW);
+        cutout.reset();
+        cutout.addRoundRect(outline, radius, radius, Path.Direction.CW);
         canvas.save();
-        canvas.clipPath(shape);
+        canvas.clipOutPath(cutout);
+        canvas.drawColor(0x8307060a);
+        canvas.restore();
+        canvas.save();
+        canvas.clipPath(cutout);
+        canvas.clipRect(focus);
         paint.setColor(0xff141217);
         paint.setStyle(Paint.Style.FILL);
         canvas.drawRect(focus, paint);
@@ -100,7 +128,11 @@ final class TourOverlay extends FrameLayout {
         paint.setColor(0xffd2b7ff);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(dp(2));
-        canvas.drawRoundRect(focus, radius, radius, paint);
+        canvas.drawRoundRect(outline, radius, radius, paint);
+    }
+
+    private static float lerp(float start, float end, float progress) {
+        return start + (end - start) * progress;
     }
 
     private int dp(int value) {

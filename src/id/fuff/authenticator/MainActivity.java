@@ -66,6 +66,7 @@ public final class MainActivity extends Activity {
     private FrameLayout stage;
     private final Map<String, View> tourTargets = new LinkedHashMap<>();
     private boolean drawingTour;
+    private TourOverlay tourOverlay;
     private String search = "";
     private String celebration;
     private Scanner scanner;
@@ -203,16 +204,14 @@ public final class MainActivity extends Activity {
                         preferences.edit().putBoolean("lock", !locked()).apply();
                         render();
                     }));
+            tourTargets.put("app-lock", tourTargets.get(locked()
+                    ? "App-Sperre ausschalten" : "App-Sperre einschalten"));
             section("Backup und Gerätewechsel");
             action(page, "Backup exportieren", false, () -> chooseFile(EXPORT));
             if (hasLinkedAccount()) action(page, "Backup importieren", false, () -> chooseFile(IMPORT));
             section("Darstellung");
             if (!preferences.getString("linked_name", "").isEmpty()) {
-                action(page, "Einführung erneut ansehen", false, () -> {
-                    onboardingStep = 0;
-                    preferences.edit().remove("tour_v3_complete").apply();
-                    render();
-                });
+                action(page, "Einführung erneut ansehen", false, this::restartTour);
             }
             boolean cloud = preferences.getBoolean("fuffel", true);
             action(page, cloud ? "Fuffel ausblenden" : "Fuffel anzeigen", false, () -> {
@@ -242,14 +241,15 @@ public final class MainActivity extends Activity {
                 fillCodes();
             }
         }
-        renderNavigation(false);
+        renderNavigation(drawingTour);
+        if (!drawingTour) addFuffelHelp();
     }
 
     private void renderNavigation(boolean preview) {
         LinearLayout nav = new LinearLayout(this);
         nav.setGravity(Gravity.CENTER);
         nav.setPadding(dp(6), dp(6), dp(6), dp(8));
-        nav.setBackgroundColor(0x00000000);
+        nav.setBackground(background(0x80212127, 24));
         for (Screen target : Screen.values()) {
             boolean selected = screen == target;
             Button tab = button(target.label, false, () -> {
@@ -281,26 +281,76 @@ public final class MainActivity extends Activity {
             slot.setMargins(dp(2), 0, dp(2), 0);
             nav.addView(tab, slot);
         }
-        shell.addView(nav);
+        LinearLayout.LayoutParams bar = new LinearLayout.LayoutParams(-1, -2);
+        bar.setMargins(dp(12), 0, dp(12), dp(8));
+        shell.addView(nav, bar);
     }
 
-    private static final String[][] TOUR = {
-        {"Willkommen bei Fuff Codes", "Fuffel zeigt dir, wo du deine Einmalcodes und Einstellungen findest."},
-        {"Der Tab Codes", "Hier stehen alle gespeicherten Konten und ihre aktuellen Einmalcodes."},
-        {"Code hinzufügen", "Tippe auf „Code hinzufügen“, um ein neues Konto einzurichten."},
-        {"QR-Code scannen", "Scanne den Einrichtungs-QR-Code, den dir der jeweilige Dienst zeigt."},
-        {"Schlüssel eingeben", "Du kannst den geheimen Schlüssel auch eintippen und dem Eintrag einen Namen geben."},
-        {"Zeit im Blick", "Die Anzeige unter jedem Code zeigt dir, wann der nächste Code beginnt."},
-        {"Code kopieren", "Tippe auf einen Code, um ihn in das Anmeldefeld des Dienstes einzufügen."},
-        {"Konten suchen", "Suche nach dem Dienst oder Kontonamen, um einen Eintrag schnell zu finden."},
-        {"Favoriten", "Markiere wichtige Konten beim Bearbeiten. Sie stehen dann oben."},
-        {"Dein Profil", "Hier siehst du den verbundenen Fuff-ID-Benutzernamen und verwaltest die Verbindung."},
-        {"Offline verfügbar", "Dein Handy berechnet die Einmalcodes auch im Flugmodus."},
-        {"App-Sperre", "Unter Einstellungen kannst du deinen Tresor per Fingerabdruck oder Geräte-PIN schützen."},
-        {"Backup erstellen", "Exportiere eine verschlüsselte Backup-Datei und bewahre ihr Passwort getrennt auf."},
-        {"Gerät wechseln", "Importiere deine Backup-Datei auf dem neuen Handy. Vorhandene Einträge bleiben erhalten."},
-        {"Bereit für deinen ersten Code", "Unter Einstellungen kannst du diese Einführung später erneut öffnen."}
-    };
+    private enum TourStep {
+        ADD(Screen.CODES, "Code hinzufügen", "Einmalcodes hinzufügen", "Scanne den QR-Code eines Dienstes oder gib seinen Schlüssel ein."),
+        COPY(Screen.CODES, "first-code", "Codes verwenden", "Tippe zum Kopieren. Der Countdown zeigt, wann der nächste Code beginnt. Das geht auch offline."),
+        SEARCH(Screen.CODES, "search", "Konten finden", "Suche nach Dienst oder Kontoname. Favoriten erscheinen oben."),
+        PROFILE(Screen.PROFILE, "PROFILE", "Dein Profil", "Hier verwaltest du dein verbundenes Fuff-ID-Konto."),
+        LOCK(Screen.SETTINGS, "app-lock", "App-Sperre", "Schütze deinen Tresor mit Fingerabdruck oder Geräte-PIN."),
+        BACKUP(Screen.SETTINGS, "Backup importieren", "Gerätewechsel", "Exportiere ein verschlüsseltes Backup. Auf dem neuen Handy kannst du die Datei mit ihrem Passwort importieren."),
+        HELP(Screen.SETTINGS, "Einführung erneut ansehen", "Hilfe jederzeit", "Tippe unten auf Fuffel, um Hilfe zu öffnen. Hier kannst du die Einführung erneut starten.");
+
+        final Screen screen;
+        final String target, title, copy;
+
+        TourStep(Screen screen, String target, String title, String copy) {
+            this.screen = screen;
+            this.target = target;
+            this.title = title;
+            this.copy = copy;
+        }
+    }
+
+    private static final TourStep[] TOUR = TourStep.values();
+
+    private void addFuffelHelp() {
+        if (!preferences.getBoolean("fuffel", true)) return;
+        ImageView cloud = fuffel("fuffel.webp");
+        if (cloud == null) return;
+        cloud.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        cloud.setContentDescription("Fuffel-Hilfe öffnen");
+        cloud.setFocusable(true);
+        cloud.setOnClickListener(view -> show(new AlertDialog.Builder(this)
+                .setTitle("Fuffel hilft dir")
+                .setItems(new String[]{"Code hinzufügen", "Backup und App-Sperre", "Einführung ansehen"}, (dialog, option) -> {
+                    if (option == 0) addMenu();
+                    if (option == 1) {
+                        screen = Screen.SETTINGS;
+                        render();
+                    }
+                    if (option == 2) {
+                        if (hasLinkedAccount()) restartTour();
+                        else notice("Verbinde Fuff ID unter Profil, um die Einführung zu starten.");
+                    }
+                })
+                .setNegativeButton("Schließen", null)));
+        FrameLayout.LayoutParams anchor = new FrameLayout.LayoutParams(dp(64), dp(48), Gravity.BOTTOM | Gravity.END);
+        anchor.setMargins(0, 0, dp(12), dp(78));
+        stage.addView(cloud, anchor);
+        if (ValueAnimator.areAnimatorsEnabled()) {
+            android.animation.ObjectAnimator floatCloud = android.animation.ObjectAnimator.ofFloat(
+                    cloud, View.TRANSLATION_Y, 0, -dp(4), 0);
+            floatCloud.setDuration(3000);
+            floatCloud.setRepeatCount(ValueAnimator.INFINITE);
+            cloud.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View view) { floatCloud.start(); }
+                @Override public void onViewDetachedFromWindow(View view) { floatCloud.cancel(); }
+            });
+            if (cloud.isAttachedToWindow()) floatCloud.start();
+        }
+    }
+
+    private void restartTour() {
+        onboardingStep = 0;
+        tourOverlay = null;
+        preferences.edit().remove("tour_v3_complete").apply();
+        render();
+    }
 
     private boolean hasLinkedAccount() {
         return !preferences.getString("linked_name", "").isEmpty();
@@ -329,21 +379,17 @@ public final class MainActivity extends Activity {
     }
 
     private void renderOnboarding() {
-        screen = onboardingStep == 9 ? Screen.PROFILE
-                : onboardingStep >= 11 && onboardingStep <= 14 ? Screen.SETTINGS : Screen.CODES;
+        TourStep step = TOUR[onboardingStep];
+        screen = step.screen;
+        TourOverlay previous = tourOverlay;
         drawingTour = true;
         try {
             render();
         } finally {
             drawingTour = false;
         }
-        String[] step = TOUR[onboardingStep];
-        String[] targetNames = {"title", "CODES", "Code hinzufügen", "Code hinzufügen", "Code hinzufügen",
-                "timer", "first-code", "search", "Eintrag bearbeiten", "PROFILE", "CODES", locked()
-                ? "App-Sperre ausschalten" : "App-Sperre einschalten",
-                "Backup exportieren", "Backup importieren", "Einführung erneut ansehen"};
-        View target = tourTargets.get(targetNames[onboardingStep]);
-        boolean emptyCodeStep = target == null && screen == Screen.CODES && onboardingStep >= 5 && onboardingStep <= 8;
+        View target = tourTargets.get(step.target);
+        boolean emptyCodeStep = target == null && (step == TourStep.COPY || step == TourStep.SEARCH);
         if (emptyCodeStep) target = tourTargets.get("Code hinzufügen");
         if (target == null) target = tourTargets.get(screen.name());
 
@@ -352,8 +398,8 @@ public final class MainActivity extends Activity {
         card.setPadding(dp(16), dp(12), dp(16), dp(12));
         card.setBackground(background(CARD, 22));
         text(card, (onboardingStep + 1) + " / " + TOUR.length, 13, GRAY, false);
-        text(card, step[0], 20, WHITE, true).setAccessibilityHeading(true);
-        note(card, emptyCodeStep ? "Sobald ein Code gespeichert ist: " + step[1] : step[1]);
+        text(card, step.title, 20, WHITE, true).setAccessibilityHeading(true);
+        note(card, emptyCodeStep ? "Sobald ein Code gespeichert ist: " + step.copy : step.copy);
         boolean last = onboardingStep == TOUR.length - 1;
         action(card, last ? "Zu meinen Codes" : "Weiter", true,
                 last ? this::finishOnboarding : () -> {
@@ -373,10 +419,10 @@ public final class MainActivity extends Activity {
                     anchor.getWidth(), anchor.getHeight()), true);
             root.post(() -> {
                 if (stage != root) return;
-                TourOverlay overlay = new TourOverlay(this, underlying, anchor, scrolling(card),
-                        preferences.getBoolean("fuffel", true) ? fuffel("fuffel.webp") : null);
-                root.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
-                card.announceForAccessibility(step[0]);
+                tourOverlay = new TourOverlay(this, underlying, anchor, scrolling(card),
+                        preferences.getBoolean("fuffel", true) ? fuffel("fuffel.webp") : null, previous);
+                root.addView(tourOverlay, new FrameLayout.LayoutParams(-1, -1));
+                card.announceForAccessibility(step.title);
             });
         });
     }
@@ -389,6 +435,7 @@ public final class MainActivity extends Activity {
     }
 
     private void finishOnboarding() {
+        tourOverlay = null;
         preferences.edit().putBoolean("tour_v3_complete", true).apply();
         onboardingStep = 0;
         screen = Screen.CODES;
