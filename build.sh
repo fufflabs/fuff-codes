@@ -26,6 +26,15 @@ javac --release 8 -encoding UTF-8 -cp "$sdk:$zxing" -d "$build/classes" @"$build
 jar cf "$build/app.jar" -C "$build/classes" .
 java -cp "$r8" com.android.tools.r8.D8 --min-api 30 --lib "$sdk" --output "$build/dex" "$build/app.jar" "$zxing"
 (cd "$build/dex" && zip -q "$build/base.apk" classes*.dex)
+# The release APK must be at least 10 MB. The stored asset has no runtime use.
+minimum_apk_size=10000000
+apk_size=$(wc -c < "$build/base.apk")
+if (( apk_size < minimum_apk_size )); then
+    mkdir -p "$build/assets"
+    truncate -s "$((minimum_apk_size - apk_size))" "$build/assets/package-padding.bin"
+    (cd "$build" && zip -0q base.apk assets/package-padding.bin)
+fi
 "$bt/zipalign" -f 4 "$build/base.apk" "$build/aligned.apk"
-java -jar "$bt/lib/apksigner.jar" sign --key "$keys/key.pkcs8" --cert "$keys/cert.pem" --out dist/Fuff-Authenticator.apk "$build/aligned.apk"
-java -jar "$bt/lib/apksigner.jar" verify --verbose --print-certs dist/Fuff-Authenticator.apk
+java -jar "$bt/lib/apksigner.jar" sign --key "$keys/key.pkcs8" --cert "$keys/cert.pem" --out dist/Fuff-Codes.apk "$build/aligned.apk"
+java -jar "$bt/lib/apksigner.jar" verify --verbose --print-certs dist/Fuff-Codes.apk
+test "$(wc -c < dist/Fuff-Codes.apk)" -ge "$minimum_apk_size"

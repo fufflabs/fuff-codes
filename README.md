@@ -4,12 +4,12 @@ Eigenständige Android-App ab Android 11. Die App erzeugt TOTP-Codes offline, sc
 
 Ein Gerätewechsel erfolgt über eine explizit exportierte, passwortgeschützte Datei. Die Dateien verwenden AES-GCM und eine mit PBKDF2-HMAC-SHA-256 abgeleitete Schlüssellänge von 256 Bit. Import prüft die Authentizität der Datei, bevor Einträge angezeigt oder gespeichert werden. Vorhandene Einträge mit gleicher ID oder gleichen TOTP-Parametern bleiben erhalten.
 
-Die Paketkennung lautet `id.fuff.authenticator`. Unter **Profil** lässt sich Fuff ID optional verbinden. Die Anmeldung öffnet einen verifizierten Android App Link oder den Systembrowser. Fuff ID gibt nur die Konto-ID und den Benutzernamen frei. Die App speichert den Benutzernamen auf dem Gerät. Der Einmalcode-Tresor ist unabhängig von der Kontoverbindung.
+Die Paketkennung lautet `id.fuff.authenticator`. Die Einführung erklärt Einmalcodes, Sicherung und App-Sperre. Fuff ID lässt sich direkt in der Einführung oder später unter **Profil** optional verbinden. Die Anmeldung öffnet einen verifizierten Android App Link oder den Systembrowser. Fuff ID gibt nur die Konto-ID und den Benutzernamen frei. Die App speichert den Benutzernamen auf dem Gerät. Der Einmalcode-Tresor ist unabhängig von der Kontoverbindung.
 
 Für den Rücksprung direkt aus der Fuff-ID-App ist Fuff ID ab 1.0.27 vorgesehen. Der verifizierte HTTPS-Rücksprung und die Rücksprungseite sind auf dem Fuff-ID-Server hinterlegt. Ein verifiziertes Label „Offizielle Fuff-App“ setzt einen eigenständigen Nachweis der aufrufenden App voraus.
 
 ## Bauen
 
-Wie beim bestehenden Android-Build sind JDK 17, Android Platform 34 und die Android Build Tools erforderlich. Setze `ANDROID_PLATFORM_JAR`, `ANDROID_BUILD_TOOLS` und `FUFF_SIGNING_DIR`, dann führe `./build.sh` aus. Die signierte APK liegt in `dist/Fuff-Authenticator.apk`.
+Wie beim bestehenden Android-Build sind JDK 17, Android Platform 34 und die Android Build Tools erforderlich. Setze `ANDROID_PLATFORM_JAR`, `ANDROID_BUILD_TOOLS` und `FUFF_SIGNING_DIR`, dann führe `./build.sh` aus. Die signierte APK liegt in `dist/Fuff-Codes.apk`.
 
 Die JVM-Tests unter `tests/` benötigen für den Backup-Test zusätzlich eine eigenständige `org.json`-Implementierung. Die Referenzwerte stammen aus [RFC 6238, Anhang B](https://www.rfc-editor.org/rfc/rfc6238#appendix-B). Kamera, Android Keystore, Biometrie und Dateiauswahl benötigen für die Abnahme ein Android-Gerät.

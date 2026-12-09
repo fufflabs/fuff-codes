@@ -60,6 +60,7 @@ public final class MainActivity extends Activity {
     private Screen screen = Screen.CODES;
     private boolean unlocked, authenticating, busy, loadFailed, linking;
     private AccountLink accountLink;
+    private int onboardingStep;
     private String search = "";
     private String celebration;
     private Scanner scanner;
@@ -79,12 +80,18 @@ public final class MainActivity extends Activity {
         getWindow().setStatusBarColor(DARK);
         getWindow().setNavigationBarColor(DARK);
         preferences = getSharedPreferences("settings", MODE_PRIVATE);
+        if (state != null) onboardingStep = Math.max(0, Math.min(2, state.getInt("onboarding_step")));
         vault = new Vault(this);
         accountLink = new AccountLink(preferences);
         if (AccountLink.callback(getIntent().getData())) screen = Screen.PROFILE;
         if (!locked()) unlock();
         else lockScreen();
         finishLink(getIntent().getData());
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putInt("onboarding_step", onboardingStep);
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -160,12 +167,17 @@ public final class MainActivity extends Activity {
 
     private void render() {
         if (!unlocked) return;
-        frame(screen.label);
         if (loadFailed) {
+            frame(screen.label);
             note(page, "Der Tresor konnte nicht geöffnet werden. Vorhandene Daten bleiben erhalten.");
             action(page, "Erneut versuchen", true, this::unlock);
             return;
         }
+        if (needsOnboarding()) {
+            renderOnboarding();
+            return;
+        }
+        frame(screen.label);
         if (celebration != null) {
             presentFuffel("fuffel-done.webp");
             TextView success = text(page, celebration, 15, WHITE, true);
@@ -239,6 +251,54 @@ public final class MainActivity extends Activity {
         shell.addView(nav);
     }
 
+    private boolean needsOnboarding() {
+        return !preferences.getBoolean("onboarding_complete", false)
+                && entries.isEmpty() && preferences.getString("linked_name", "").isEmpty();
+    }
+
+    private void renderOnboarding() {
+        String[] titles = {"Willkommen bei Fuff Codes", "Deine Codes bleiben bei dir", "Mit Fuff ID anmelden"};
+        frame(titles[onboardingStep]);
+        presentFuffel(onboardingStep == 2 ? "fuffel-done.webp" : "fuffel.webp");
+
+        if (onboardingStep == 0) {
+            note(page, "Scanne den Einrichtungs-QR-Code eines Dienstes oder gib seinen geheimen Schlüssel ein.");
+            note(page, "Danach erstellt Fuff Codes deine Einmalcodes auch ohne Internet.");
+        } else if (onboardingStep == 1) {
+            note(page, "Dein Tresor bleibt auf diesem Gerät. Eine verschlüsselte Backup-Datei hilft dir beim Gerätewechsel.");
+            note(page, "In den Einstellungen kannst du den Tresor mit Fingerabdruck oder Geräte-PIN schützen.");
+        } else {
+            note(page, "Fuff ID öffnet sich zur Bestätigung. Danach siehst du deinen Benutzernamen unter Profil.");
+            if (linking) {
+                text(page, "Anmeldung wird geprüft …", 15, GRAY, false)
+                        .setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                return;
+            }
+            action(page, "Mit Fuff ID anmelden", true, this::startLink);
+            action(page, "Ohne Anmeldung fortfahren", false, this::finishOnboarding);
+        }
+        if (onboardingStep < 2) {
+            action(page, "Weiter", true, () -> moveOnboarding(1));
+            action(page, "Einführung überspringen", false, this::finishOnboarding);
+        }
+        if (onboardingStep > 0) action(page, "Zurück", false, () -> moveOnboarding(-1));
+    }
+
+    private void moveOnboarding(int direction) {
+        onboardingStep += direction;
+        render();
+        if (ValueAnimator.areAnimatorsEnabled()) {
+            page.setAlpha(.8f);
+            page.animate().alpha(1).setDuration(150).start();
+        }
+    }
+
+    private void finishOnboarding() {
+        preferences.edit().putBoolean("onboarding_complete", true).apply();
+        screen = Screen.CODES;
+        render();
+    }
+
     private void section(String title) {
         TextView heading = text(page, title, 14, GRAY, true);
         heading.setPadding(0, dp(18), 0, dp(4));
@@ -296,7 +356,8 @@ public final class MainActivity extends Activity {
             boolean failed = false;
             try {
                 name = accountLink.finish(uri);
-                if (name != null && !preferences.edit().putString("linked_name", name).commit()) {
+                if (name != null && !preferences.edit().putString("linked_name", name)
+                        .putBoolean("onboarding_complete", true).commit()) {
                     throw new IllegalStateException();
                 }
             } catch (Exception error) {
