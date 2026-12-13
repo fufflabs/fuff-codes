@@ -40,22 +40,34 @@ final class AccountLink {
     }
 
     static boolean callback(Uri uri) {
-        if (uri == null) return false;
-        return CALLBACK.equals(uri.buildUpon().clearQuery().fragment(null).build().toString())
-                || "fuffcodes://login/callback".equals(uri.buildUpon().clearQuery().fragment(null).build().toString());
+        if (uri == null || !uri.isHierarchical() || uri.getFragment() != null
+                || uri.toString().length() > 4096) return false;
+        String path = uri.buildUpon().clearQuery().build().toString();
+        return CALLBACK.equals(path) || "fuffcodes://login/callback".equals(path);
+    }
+
+    boolean pending(Uri uri) {
+        if (!callback(uri)) return false;
+        String state = preferences.getString("oauth_state", "");
+        return !state.isEmpty() && uri.getQueryParameters("state").size() == 1
+                && state.equals(uri.getQueryParameter("state"));
+    }
+
+    void cancel() {
+        preferences.edit().remove("oauth_state").remove("oauth_verifier").remove("oauth_started").apply();
     }
 
     String finish(Uri uri) throws Exception {
-        String state = preferences.getString("oauth_state", "");
         String verifier = preferences.getString("oauth_verifier", "");
         long age = System.currentTimeMillis() - preferences.getLong("oauth_started", 0);
-        if (!callback(uri) || state.isEmpty() || verifier.isEmpty() || age < 0 || age > TIMEOUT_MS
-                || !state.equals(uri.getQueryParameter("state"))) throw new IllegalArgumentException();
+        if (!pending(uri) || verifier.isEmpty() || age < 0 || age > TIMEOUT_MS) throw new IllegalArgumentException();
         if (!preferences.edit().remove("oauth_state").remove("oauth_verifier")
                 .remove("oauth_started").commit()) throw new IllegalStateException();
-        if ("access_denied".equals(uri.getQueryParameter("error"))) return null;
+        if ("access_denied".equals(uri.getQueryParameter("error"))
+                && uri.getQueryParameter("code") == null) return null;
         String code = uri.getQueryParameter("code");
-        if (!ORIGIN.equals(uri.getQueryParameter("iss")) || code == null || code.isEmpty()
+        if (uri.getQueryParameters("iss").size() != 1 || uri.getQueryParameters("code").size() != 1
+                || !ORIGIN.equals(uri.getQueryParameter("iss")) || code == null || code.isEmpty()
                 || code.length() > 512 || uri.getQueryParameter("error") != null) {
             throw new IllegalArgumentException();
         }
@@ -95,6 +107,7 @@ final class AccountLink {
         http.setConnectTimeout(6000);
         http.setReadTimeout(6000);
         http.setInstanceFollowRedirects(false);
+        http.setUseCaches(false);
         http.setRequestProperty("Accept", "application/json");
         try {
             if (access != null) http.setRequestProperty("Authorization", "Bearer " + access);

@@ -1,6 +1,11 @@
 <resources>
     <style name="FuffTheme" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:colorAccent">#FAFAFA</item>
-        <item name="android:windowBackground">#090909</item>
+        <item name="android:colorAccent">#CDFAE2</item>
+        <item name="android:colorControlActivated">#A5F1CF</item>
+        <item name="android:windowBackground">#09090B</item>
+        <item name="android:navigationBarColor">#09090B</item>
+        <item name="android:statusBarColor">#09090B</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:fontFamily">sans-serif</item>
     </style>
 </resources>

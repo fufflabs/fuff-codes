@@ -10,12 +10,12 @@ import javax.crypto.AEADBadTagException;
 public final class BackupRoundTrip {
     public static void main(String[] args) throws Exception {
         Entry entry = new Entry(UUID.randomUUID().toString(), "Test", "Konto",
-                "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "SHA1", 6, 30, true);
+                "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "SHA1", 6, 30, true, "Arbeit");
         char[] password = "only-for-local-tests".toCharArray();
         byte[] backup = Vault.backup(Collections.singletonList(entry), password);
         List<Entry> restored = Vault.restore(new ByteArrayInputStream(backup), password);
         if (restored.size() != 1 || !restored.get(0).id.equals(entry.id)
-                || !restored.get(0).key.equals(entry.key) || !restored.get(0).favorite
+                || !restored.get(0).key.equals(entry.key) || !restored.get(0).favorite || !"Arbeit".equals(restored.get(0).group)
                 || new String(backup, StandardCharsets.ISO_8859_1).contains(entry.key)) {
             throw new AssertionError("Backup round trip failed");
         }
