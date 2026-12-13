@@ -327,7 +327,7 @@ public final class UiTest extends Instrumentation {
         tap("Trennen");
         until("Lokales Profil");
         tap("Codes");
-        check(!visible("Backup öffnen"), "import requires login");
+        check(!visible("Datei importieren"), "import requires login");
         close();
         launch();
         until("Dein erster Code");

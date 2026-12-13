@@ -224,7 +224,7 @@ final class HomePages {
         actions.setBackground(ui.shape(RAISED, 19));
         ui.item(actions, R.drawable.ic_file_up, "Backup erstellen", "Alle Codes als Datei sichern",
                 () -> host.chooseFile(MainActivity.EXPORT));
-        if (host.linked()) ui.item(actions, R.drawable.ic_file_down, "Backup importieren", "Nur neue Codes hinzufügen",
+        if (host.linked()) ui.item(actions, R.drawable.ic_file_down, "Datei importieren", "Fuff Codes oder Proton Authenticator",
                 () -> host.chooseFile(MainActivity.IMPORT));
         else ui.item(actions, R.drawable.ic_user_round, "Für Import anmelden", "Mit Fuff ID verbinden", host::startLink);
         ui.item(actions, R.drawable.ic_file_check_2, "Backup prüfen", "Datei und Passwort testen",
@@ -320,7 +320,7 @@ final class HomePages {
         ui.section(panel, "Lizenzen");
         LinearLayout licenses = ui.group(panel, 8);
         licenses.setBackground(ui.shape(RAISED, 19));
-        for (String name : new String[]{"Lucide", "ZXing"}) {
+        for (String name : new String[]{"Lucide", "ZXing", "Bouncy Castle"}) {
             ui.item(licenses, R.drawable.ic_book_open, name, null, () -> {
                 try (java.io.InputStream input = host.getAssets().open("licenses/" + name + "-LICENSE.txt");
                      java.util.Scanner reader = new java.util.Scanner(input, "UTF-8")) {

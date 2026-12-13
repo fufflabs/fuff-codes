@@ -10,7 +10,9 @@ import com.google.zxing.BinaryBitmap;
 import com.google.zxing.RGBLuminanceSource;
 import com.google.zxing.common.HybridBinarizer;
 import com.google.zxing.qrcode.QRCodeReader;
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import org.json.JSONObject;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -66,14 +68,19 @@ final class Transfers {
         });
     }
 
-    void password(Uri uri, int operation) {
+    void selected(Uri uri, int operation) {
+        if (operation == IMPORT && host.available() && host.linked()) process(uri, operation, null);
+        else password(uri, operation, false);
+    }
+
+    private void password(Uri uri, int operation, boolean proton) {
         if (!host.available() || (operation == IMPORT && !host.linked())) return;
         boolean exporting = operation == EXPORT;
-        String title = exporting ? "Backup erstellen" : operation == VERIFY ? "Backup prüfen" : "Backup öffnen";
+        String title = proton ? "Proton-Export öffnen" : exporting ? "Backup erstellen" : operation == VERIFY ? "Backup prüfen" : "Backup öffnen";
         LinearLayout form = sheets.open(title);
         if (exporting) ui.note(form, "Wähle mindestens zwölf Zeichen. Ohne das Passwort kannst du das Backup nicht öffnen.", 14);
         if (operation == VERIFY) ui.note(form, "Prüft die Datei, ohne Codes zu importieren.", 14);
-        EditText first = ui.field(form, "Backup-Passwort", exporting ? "Mindestens 12 Zeichen" : "Passwort eingeben",
+        EditText first = ui.field(form, proton ? "Export-Passwort" : "Backup-Passwort", exporting ? "Mindestens 12 Zeichen" : "Passwort eingeben",
                 "", 0, true);
         EditText confirm = exporting ? ui.field(form, "Wiederholen", "Passwort wiederholen", "", 0, true) : null;
         EditText last = exporting ? confirm : first;
@@ -128,29 +135,80 @@ final class Transfers {
                         host.notice("Backup verschlüsselt gespeichert");
                     });
                 } else {
-                    List<Entry> recovered;
-                    try (InputStream input = host.getContentResolver().openInputStream(uri)) {
-                        recovered = Vault.restore(input, password);
-                    }
-                    boolean matches = Codes.sameContent(snapshot, recovered);
-                    List<Entry> additions = Codes.additions(snapshot, recovered);
-                    host.runOnUiThread(() -> {
-                        if (!complete()) return;
-                        if (operation == VERIFY) verify(recovered.size(), matches);
-                        else if (host.linked()) offer(snapshot, additions, recovered.size());
-                    });
+                    readBackup(uri, operation, password, snapshot);
                 }
             } catch (Exception problem) {
                 host.runOnUiThread(() -> {
                     if (!complete()) return;
                     LinearLayout page = sheets.open(export ? "Speichern fehlgeschlagen" : "Backup nicht geöffnet");
-                    ui.note(page, export ? "Prüfe den Speicherort und den freien Platz."
-                            : "Prüfe das Passwort und die Datei. Dein Tresor bleibt unverändert.", 16);
-                    ui.add(page, ui.action("Erneut versuchen", 0, true, () -> password(uri, operation)), 20);
+                    if (operation == IMPORT) {
+                        ui.note(page, "Wähle ein Fuff-Codes-Backup oder einen JSON-Export aus Proton Authenticator.", 16);
+                        ui.note(page, "Microsoft stellt Einmalcodes über sein Cloud-Backup wieder her. Für Fuff Codes richte sie beim jeweiligen Dienst neu ein.", 10);
+                        ui.add(page, ui.action("Andere Datei auswählen", 0, true, () -> host.chooseFile(IMPORT)), 20);
+                        if (password != null) {
+                            ui.add(page, ui.quiet("Passwort erneut eingeben", () -> process(uri, IMPORT, null)), 5);
+                        }
+                    } else {
+                        ui.note(page, export ? "Prüfe den Speicherort und den freien Platz."
+                                : "Prüfe das Passwort und die Datei. Dein Tresor bleibt unverändert.", 16);
+                        ui.add(page, ui.action("Erneut versuchen", 0, true, () -> password(uri, operation, false)), 20);
+                    }
                 });
             } finally {
-                Arrays.fill(password, '\0');
+                if (password != null) Arrays.fill(password, '\0');
             }
+        });
+    }
+
+    private void readBackup(Uri uri, int operation, char[] password, List<Entry> current) throws Exception {
+        byte[] data;
+        try (InputStream input = host.getContentResolver().openInputStream(uri)) {
+            data = Vault.read(input);
+        }
+        try {
+            boolean proton = operation == IMPORT && !Vault.hasHeader(data);
+            List<Entry> recovered;
+            int skipped = 0;
+            if (proton) {
+                JSONObject document = ProtonExport.read(data);
+                if (ProtonExport.encrypted(document)) {
+                    if (password == null) {
+                        requestPassword(uri, operation, true);
+                        return;
+                    }
+                    byte[] plain = ProtonExport.decrypt(document, password);
+                    try {
+                        document = ProtonExport.read(plain);
+                    } finally {
+                        Arrays.fill(plain, (byte) 0);
+                    }
+                }
+                ProtonExport.Result result = ProtonExport.parse(document);
+                recovered = result.entries;
+                skipped = result.skipped;
+            } else {
+                if (password == null) {
+                    requestPassword(uri, operation, false);
+                    return;
+                }
+                recovered = Vault.restore(new ByteArrayInputStream(data), password);
+            }
+            int unsupported = skipped;
+            host.runOnUiThread(() -> {
+                if (!complete()) return;
+                if (operation == VERIFY) verify(recovered.size(), Codes.sameContent(current, recovered));
+                else if (host.linked()) {
+                    offer(current, Codes.additions(current, recovered), recovered.size(), unsupported, proton);
+                }
+            });
+        } finally {
+            Arrays.fill(data, (byte) 0);
+        }
+    }
+
+    private void requestPassword(Uri uri, int operation, boolean proton) {
+        host.runOnUiThread(() -> {
+            if (complete()) password(uri, operation, proton);
         });
     }
 
@@ -170,12 +228,14 @@ final class Transfers {
         ui.add(panel, ui.action("Fertig", 0, true, sheets::dismiss), 22);
     }
 
-    private void offer(List<Entry> current, List<Entry> additions, int total) {
-        LinearLayout panel = sheets.open("Backup importieren");
+    private void offer(List<Entry> current, List<Entry> additions, int total, int skipped, boolean proton) {
+        LinearLayout panel = sheets.open(proton ? "Aus Proton importieren" : "Backup importieren");
         int count = additions.size();
-        String newItems = count == 0 ? "Alles vorhanden" : count == 1 ? "1 neuer Code" : count + " neue Codes";
+        String newItems = total == 0 ? "Keine importierbaren Codes" : count == 0 ? "Alles vorhanden" : count == 1 ? "1 neuer Code" : count + " neue Codes";
         ui.add(panel, ui.center(newItems, 22, WHITE, 670), 18);
         ui.note(panel, (total - count) + " bereits vorhanden. Bestehende Einträge bleiben unverändert.", 9);
+        if (skipped > 0) ui.note(panel, skipped + (skipped == 1
+                ? " Eintrag wird nicht unterstützt." : " Einträge werden nicht unterstützt."), 6);
         if (count > 0) {
             LinearLayout preview = ui.group(panel, 16);
             preview.setBackground(ui.shape(RAISED, 19));

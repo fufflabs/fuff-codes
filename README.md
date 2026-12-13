@@ -1,6 +1,6 @@
 # Fuff Codes für Android
 
-Fuff Codes erzeugt zeitbasierte Einmalcodes (TOTP) direkt auf dem Gerät. Die App setzt Android 11 oder neuer voraus. Die Paketkennung ist `id.fuff.authenticator`, die aktuelle Version ist 0.7.0.
+Fuff Codes erzeugt zeitbasierte Einmalcodes (TOTP) direkt auf dem Gerät. Die App setzt Android 11 oder neuer voraus. Die Paketkennung ist `id.fuff.authenticator`, die aktuelle Version ist 0.7.1.
 
 ## Einstieg
 
@@ -25,6 +25,12 @@ Die Einführung zeigt bei leerem Tresor fünf Stationen. Kopieren und Filtern fo
 
 Die [Entwurfsentscheidungen und Quellen](docs/gestaltung.md) erklären die Navigation, den Vergleich mit Apple und PayPal sowie die Android-spezifischen Anpassungen.
 
+## Codes aus einer anderen App übernehmen
+
+Unter „Einstellungen → Backups → Datei importieren“ kannst du JSON-Dateien aus Proton Authenticator auswählen. Ist der Export verschlüsselt, fragt Fuff Codes nach seinem Export-Passwort. Die Datei wird lokal geöffnet. Die Vorschau zeigt neue Einmalcodes und überspringt vorhandene sowie nicht unterstützte Einträge, etwa Steam-Codes.
+
+Microsoft Authenticator stellt Einmalcodes über sein Cloud-Backup wieder her. Für den Umzug zu Fuff Codes öffnest du beim jeweiligen Dienst die Einstellungen für die Zwei-Faktor-Anmeldung. Richte dort die Authentifizierungs-App neu ein und scanne den Einrichtungscode. Der Microsoft-Passwortexport enthält Anmeldepasswörter.
+
 ## Datenschutz und Wiederherstellung
 
 - Die Anmeldung nutzt OAuth mit PKCE (S256), einem zufälligen Statuswert und dem Umfang `openid profile`. Der Server liefert Konto-ID und Benutzernamen. Lokal bleiben der Name und der Zeitpunkt der Verbindung. Die App versucht, erhaltene Tokens anschließend zu widerrufen, und speichert sie nicht dauerhaft.
@@ -32,7 +38,7 @@ Die [Entwurfsentscheidungen und Quellen](docs/gestaltung.md) erklären die Navig
 - Die Einmalcodes funktionieren nach der Einrichtung offline. Der Tresor liegt verschlüsselt im privaten No-Backup-Verzeichnis. Sein AES-256-GCM-Schlüssel liegt im Android Keystore. Die App-Sperre schützt die Oberfläche mit starker Android-Biometrie oder der Gerätesperre. Sie erzeugt keinen weiteren Verschlüsselungsschlüssel.
 - Der geheime Einrichtungsschlüssel wird beim Bearbeiten nicht angezeigt. Der Zugriff auf Kamera und einzelne Dateien erfolgt erst bei der jeweiligen Aktion. Die App markiert kopierte Codes als sensibel und versucht, sie nach 10, 20 oder 30 Sekunden, spätestens bei ihrem Ablauf, zu löschen. Android kann dies im Hintergrund verhindern. Bei Rückkehr prüft die App, ob noch derselbe Zwischenablageeintrag aktiv ist. Nach Prozessende ist die Löschung nicht garantiert.
 - Ein Backup ist eine separat exportierte Datei mit AES-GCM, zufälligem Salz und PBKDF2-HMAC-SHA-256 (600.000 Durchläufe, 256 Bit). Das Passwort für eine neue Datei muss mindestens zwölf Zeichen haben. Der Import prüft die Datei vor der Vorschau. Doppelte IDs und identische TOTP-Parameter mit gleichem Schlüssel werden übersprungen.
-- Auf einem neuen Gerät meldest du dich zunächst mit Fuff ID an. Dann wählst du „Backup öffnen“ und gibst das Backup-Passwort ein. Eine Anmeldung allein überträgt keine Codes. Wenn Fuff ID selbst in diesem Tresor liegt, halte für die Erstanmeldung eine unabhängige Anmeldemethode oder deine Fuff-ID-Wiederherstellungscodes bereit.
+- Auf einem neuen Gerät meldest du dich zunächst mit Fuff ID an. Dann wählst du „Datei importieren“ und gibst das Backup-Passwort ein. Eine Anmeldung allein überträgt keine Codes. Wenn Fuff ID selbst in diesem Tresor liegt, halte für die Erstanmeldung eine unabhängige Anmeldemethode oder deine Fuff-ID-Wiederherstellungscodes bereit.
 - Die Kontoverbindung lässt sich trennen, während lokale Codes verfügbar bleiben. Der Tresor ist gerätegebunden. Ein späterer Kontowechsel auf demselben Android-Profil erstellt keinen separaten Tresor.
 
 **Beim Update die bestehende Installation behalten.** Eine Deinstallation oder „Daten löschen“ entfernt die lokale Kopie und ihren Schlüssel. Die 0.7.0-Version liest ältere Tresore und verschlüsselte Dateien ohne das optionale Gruppenfeld. Installiere nur signaturkompatible Updates. Prüfe vor dem Wechsel auf ein anderes Gerät, ob eine Sicherung lesbar ist.
@@ -46,7 +52,7 @@ Du benötigst JDK 17, Android Platform 34, die Android Build Tools mit `aapt2`, 
 | `ANDROID_PLATFORM_JAR` | Pfad zu `platforms/android-34/android.jar` |
 | `ANDROID_BUILD_TOOLS` | Verzeichnis der Android Build Tools |
 | `FUFF_SIGNING_DIR` | Externer Ordner mit `key.pkcs8` und `cert.pem` ausschließlich für den signierten App-Build |
-| `ZXING_JAR`, `R8_JAR`, `JSON_JAR` | Optionale lokale Kopien der in den Skripten per SHA-256 geprüften Abhängigkeiten |
+| `ZXING_JAR`, `R8_JAR`, `JSON_JAR`, `BCPROV_JAR` | Optionale lokale Kopien der in den Skripten per SHA-256 geprüften Abhängigkeiten |
 
 ```sh
 ./test.sh

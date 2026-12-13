@@ -189,7 +189,7 @@ final class CodesPage extends LinearLayout {
             ui.add(panel, ui.center("Dein erster Code", 25, WHITE, 700), 17);
             ui.note(panel, "Scanne den QR-Code eines Dienstes oder gib seinen Schlüssel ein.", 9);
             onboardingAdd = ui.add(panel, ui.action("Code hinzufügen", 0, true, host::addCode), 26);
-            if (host.linked()) ui.add(panel, ui.quiet("Backup öffnen", host::restore), 4);
+            if (host.linked()) ui.add(panel, ui.quiet("Datei importieren", host::restore), 4);
         } else {
             panel.addView(ui.icon(R.drawable.ic_search, SECONDARY, 36));
             ui.add(panel, ui.center("Keine Treffer", 21, WHITE, 650), 14);

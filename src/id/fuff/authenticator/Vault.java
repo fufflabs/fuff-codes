@@ -152,7 +152,11 @@ final class Vault {
         return ByteBuffer.allocate(FORMAT.length + salt.length).put(FORMAT).put(salt).array();
     }
 
-    private static byte[] read(InputStream input) throws Exception {
+    static boolean hasHeader(byte[] data) {
+        return data.length >= FORMAT.length && Arrays.equals(FORMAT, Arrays.copyOf(data, FORMAT.length));
+    }
+
+    static byte[] read(InputStream input) throws Exception {
         if (input == null) throw new IllegalArgumentException();
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192];

@@ -351,7 +351,7 @@ public final class MainActivity extends Activity implements CodesPage.Host, Tour
             ui.add(form, ui.center(title, 16, SECONDARY, 550), 16);
         } else {
             if (locked() && !unlocked && ui.showCloud()) {
-                form.addView(ui.cloud(PRIVATE), ui.dp(146), ui.dp(104));
+                addLockCloud(form);
             } else if (ui.showCloud()) {
                 ImageView cloud = ui.cloud(NORMAL);
                 form.addView(cloud, ui.dp(158), ui.dp(115));
@@ -370,6 +370,33 @@ public final class MainActivity extends Activity implements CodesPage.Host, Tour
         }
         int width = Math.min(getResources().getDisplayMetrics().widthPixels, ui.dp(460));
         content.addView(ui.scroll(form), new FrameLayout.LayoutParams(width, MATCH, Gravity.CENTER_HORIZONTAL));
+    }
+
+    private void addLockCloud(LinearLayout form) {
+        if (!ui.motion()) {
+            form.addView(ui.cloud(PRIVATE), ui.dp(146), ui.dp(104));
+            return;
+        }
+        FrameLayout pose = new FrameLayout(this);
+        ImageView open = ui.cloud(NORMAL);
+        ImageView covered = ui.cloud(PRIVATE);
+        pose.addView(open, full());
+        pose.addView(covered, full());
+        covered.setAlpha(0f);
+        form.addView(pose, ui.dp(146), ui.dp(104));
+        pose.setAlpha(0f);
+        pose.setTranslationX(-ui.dp(74));
+        pose.setTranslationY(ui.dp(42));
+        pose.setRotation(-12f);
+        pose.postOnAnimation(() -> {
+            if (!pose.isAttachedToWindow()) return;
+            pose.animate().alpha(1f).translationX(0).translationY(0).rotation(0)
+                    .setDuration(435).setInterpolator(EASE).withEndAction(() -> {
+                        if (!pose.isAttachedToWindow()) return;
+                        open.animate().alpha(0f).setDuration(105).start();
+                        covered.animate().alpha(1f).setDuration(105).start();
+                    }).start();
+        });
     }
 
     private void clearHome() {
@@ -765,7 +792,7 @@ public final class MainActivity extends Activity implements CodesPage.Host, Tour
         }
         pending = () -> {
             if (request == IMAGE) files.readImage(uri);
-            else files.password(uri, request);
+            else files.selected(uri, request);
         };
         if (active) {
             if (!unlocked && locked()) authenticate(this::unlock);
