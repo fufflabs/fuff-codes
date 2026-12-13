@@ -1,6 +1,6 @@
 # Fuff Codes für Android
 
-Fuff Codes erzeugt zeitbasierte Einmalcodes (TOTP) direkt auf dem Gerät. Die App setzt Android 11 oder neuer voraus. Die Paketkennung ist `id.fuff.authenticator`, die aktuelle Version ist 0.7.3.
+Fuff Codes erzeugt zeitbasierte Einmalcodes (TOTP) direkt auf dem Gerät. Die App setzt Android 11 oder neuer voraus. Die Paketkennung ist `id.fuff.authenticator`, die aktuelle Version ist 0.7.4.
 
 ## Einstieg
 
@@ -10,6 +10,10 @@ Fuff Codes erzeugt zeitbasierte Einmalcodes (TOTP) direkt auf dem Gerät. Die Ap
 4. **Zugang sichern.** Aktiviere die App-Sperre und erstelle unter „Einstellungen → Backups“ eine verschlüsselte Datei. Prüfe die Datei vor einem Gerätewechsel und bewahre Passwort und Datei getrennt auf.
 
 Die Einführung zeigt bei leerem Tresor fünf Stationen. Kopieren und Filtern folgen beim ersten gespeicherten Code. Mit „Überspringen“ beendest du auch die späteren Tipps. Unter „Hilfe und Einführung“ oder über Fuffel neben der Tab-Leiste kannst du die Tour jederzeit erneut ansehen.
+
+## Countdown und Ziffern ab 0.7.4
+
+Der Ring läuft kontinuierlich ab. Restsekunden und geänderte Codeziffern rollen nach unten. Beim Kopieren gilt sofort der aktuelle Code. „Bewegung reduzieren“ schaltet die Übergänge aus.
 
 ## Kartengesten ab 0.7.3
 

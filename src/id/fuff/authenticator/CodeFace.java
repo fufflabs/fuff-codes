@@ -24,7 +24,7 @@ final class CodeFace extends LinearLayout {
     private final ImageView star;
     private final ImageButton more;
     private final LinearLayout codeButton;
-    private final TextView code;
+    private final Wheels code;
     private final ImageView copy;
     private final Ring ring;
     private Entry bound;
@@ -73,7 +73,7 @@ final class CodeFace extends LinearLayout {
         codeButton.setFocusable(true);
         codeButton.setBackground(ui.ripple(TRANSPARENT, 15));
         ui.pad(codeButton, fullSize ? 0 : 7, 0, fullSize ? 0 : 6, 0);
-        code = ui.label("", fullSize ? 52 : 31, WHITE, 640);
+        code = new Wheels(ui, fullSize ? 52 : 31);
         int max = Math.round((fullSize ? 52 : 31) * getResources().getDisplayMetrics().scaledDensity);
         code.setAutoSizeTextTypeUniformWithConfiguration(ui.dp(15), Math.max(ui.dp(16), max),
                 1, android.util.TypedValue.COMPLEX_UNIT_PX);
@@ -160,9 +160,8 @@ final class CodeFace extends LinearLayout {
 
     void reset() {
         removeCallbacks(resetCopy);
-        code.animate().cancel();
-        code.setAlpha(1);
-        code.setText("");
+        ring.reset();
+        code.display("", false);
         codeButton.setContentDescription(null);
         interval = -1;
         copied = false;
@@ -172,21 +171,19 @@ final class CodeFace extends LinearLayout {
     void refresh(long now) {
         if (bound == null) return;
         int left = Codes.remaining(bound.period, now);
-        ring.update(left, bound.period);
+        ring.update(left, bound.period, now, ui.motion());
         boolean hide = actions.hidden() && !actions.revealed(bound);
         if (interval == now / bound.period && masked == hide && live) return;
+        boolean roll = live && !masked && !hide && interval + 1 == now / bound.period
+                && isShown() && ui.motion();
         masked = hide;
         interval = now / bound.period;
         String raw = hide ? (bound.digits == 6 ? "••••••" : "••••••••") : bound.code(now);
-        code.setText(Codes.format(raw));
+        code.display(Codes.format(raw), roll);
         codeButton.setContentDescription(hide ? "Code für " + bound.service + " anzeigen"
                 : "Code für " + bound.service + " kopieren, " + raw.replace("", " ").trim());
         copied = false;
         updateCopy();
-        if (live && ui.motion() && !hide) {
-            code.setAlpha(.45f);
-            code.animate().alpha(1).setDuration(170).setInterpolator(EASE).start();
-        }
         live = true;
     }
 
@@ -196,12 +193,81 @@ final class CodeFace extends LinearLayout {
         if (copied) ui.appear(copy, 3, 155);
     }
 
+    /** Keep the actual TextView on the new value. The old digits exist only for drawing. */
+    private static final class Wheels extends TextView {
+        private String previous;
+        private long started;
+
+        Wheels(FuffUi ui, int size) {
+            super(ui.context);
+            setIncludeFontPadding(false);
+            setSaveEnabled(false);
+            setTextColor(WHITE);
+            setTextSize(size);
+            setPadding(0, 0, 0, 0);
+            setTextDirection(TEXT_DIRECTION_LTR);
+        }
+
+        void display(String value, boolean animate) {
+            String old = getText().toString();
+            previous = animate && old.length() == value.length() && !old.equals(value) ? old : null;
+            started = android.os.SystemClock.uptimeMillis();
+            setText(value);
+            invalidate();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            previous = null;
+            super.onDetachedFromWindow();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            long elapsed = android.os.SystemClock.uptimeMillis() - started;
+            CharSequence next = getText();
+            int half = next.length() / 2;
+            if (previous == null || getLayout() == null || elapsed >= RollTiming.DIGIT_MS
+                    + (next.length() - 2) * RollTiming.STAGGER_MS) {
+                previous = null;
+                super.onDraw(canvas);
+                return;
+            }
+            Paint paint = getPaint();
+            paint.setColor(getCurrentTextColor());
+            float base = getBaseline();
+            float top = base + paint.ascent(), bottom = base + paint.descent();
+            float height = bottom - top;
+            int alpha = paint.getAlpha();
+            for (int i = 0; i < next.length(); i++) {
+                if (i == half) continue;
+                float left = getLayout().getPrimaryHorizontal(i) + getCompoundPaddingLeft();
+                float right = getLayout().getPrimaryHorizontal(i + 1) + getCompoundPaddingLeft();
+                float x = (left + right - paint.measureText(next, i, i+1)) / 2;
+                float t = next.charAt(i) == previous.charAt(i) ? 1 :
+                        RollTiming.progress(elapsed, (i < half ? i : i-1) * RollTiming.STAGGER_MS,
+                                RollTiming.DIGIT_MS);
+                canvas.save();
+                canvas.clipRect(left, top, right, bottom);
+                if (t < 1) {
+                    paint.setAlpha(Math.round(alpha * (1-t)));
+                    canvas.drawText(previous, i, i+1, x, base + height*t, paint);
+                }
+                paint.setAlpha(Math.round(alpha*t));
+                canvas.drawText(next, i, i+1, x, base - height*(1-t), paint);
+                paint.setAlpha(alpha);
+                canvas.restore();
+            }
+            postInvalidateOnAnimation();
+        }
+    }
+
     private static final class Ring extends View {
         private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF bounds = new RectF();
         private int seconds, period;
         private final FuffUi ui;
-        private String text;
+        private String text, previous;
+        private long second, started;
+        private boolean smooth;
         Ring(FuffUi ui) {
             super(ui.context);
             this.ui = ui;
@@ -210,8 +276,19 @@ final class CodeFace extends LinearLayout {
             brush.setTypeface(Typeface.create(Typeface.DEFAULT, 650, false));
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         }
-        void update(int seconds, int period) {
-            if (this.seconds == seconds && this.period == period) return;
+        void reset() {
+            previous = null;
+            text = null;
+            period = 0;
+            invalidate();
+        }
+
+        void update(int seconds, int period, long now, boolean animate) {
+            if (second == now && this.period == period && smooth == animate) return;
+            smooth = animate;
+            previous = smooth && isShown() && this.period == period && now == second + 1 ? text : null;
+            second = now;
+            started = android.os.SystemClock.uptimeMillis();
             this.seconds = seconds;
             this.period = period;
             text = Integer.toString(seconds);
@@ -228,10 +305,30 @@ final class CodeFace extends LinearLayout {
             brush.setColor(0xff3d3d46);
             canvas.drawOval(bounds, brush);
             brush.setColor(seconds <= 5 ? AMBER : MINT);
-            canvas.drawArc(bounds, -90, 360f * seconds / period, false, brush);
+            float remaining = smooth ? RollTiming.fraction(System.currentTimeMillis(), period)
+                    : seconds / (float)period;
+            canvas.drawArc(bounds, -90, 360f * remaining, false, brush);
             brush.setStyle(Paint.Style.FILL);
             brush.setTextSize(size * (seconds > 99 ? .29f : .36f));
-            canvas.drawText(text, size / 2, size / 2 - (brush.ascent() + brush.descent()) / 2, brush);
+            float mid = size / 2;
+            float base = mid - (brush.ascent() + brush.descent()) / 2;
+            float t = previous == null ? 1 : RollTiming.progress(
+                    android.os.SystemClock.uptimeMillis() - started, 0, RollTiming.SECOND_MS);
+            if (t < 1) {
+                float h = brush.descent() - brush.ascent();
+                canvas.save();
+                canvas.clipRect(0, mid - h/2, size, mid + h/2);
+                brush.setAlpha(Math.round(255 * (1-t)));
+                canvas.drawText(previous, mid, base + h*t, brush);
+                brush.setAlpha(Math.round(255*t));
+                canvas.drawText(text, mid, base - h*(1-t), brush);
+                brush.setAlpha(255);
+                canvas.restore();
+            } else {
+                previous = null;
+                canvas.drawText(text, mid, base, brush);
+            }
+            if (smooth && isShown() && getWindowVisibility() == VISIBLE) postInvalidateOnAnimation();
         }
     }
 }

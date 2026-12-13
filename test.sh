@@ -17,7 +17,7 @@ fi
 echo "3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed  $json" | sha256sum --check
 pkg=id/fuff/authenticator
 javac --release 8 -encoding UTF-8 -cp "$json:$sdk:$bcprov" -d "$build" \
-    src/$pkg/{Totp,Entry,Codes,Vault,ProtonExport,CodeOrganization}.java tests/$pkg/*.java
-for test in TotpVectors CodesTest BackupRoundTrip ProtonExportTest CodeOrganizationTest; do
+    src/$pkg/{Totp,Entry,RollTiming,Codes,Vault,ProtonExport,CodeOrganization}.java tests/$pkg/*.java
+for test in RollTimingTest TotpVectors CodesTest BackupRoundTrip ProtonExportTest CodeOrganizationTest; do
     java -cp "$build:$json:$sdk:$bcprov" "id.fuff.authenticator.$test"
 done
