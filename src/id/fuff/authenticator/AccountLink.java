@@ -31,7 +31,7 @@ final class AccountLink {
                     .putLong("oauth_started", System.currentTimeMillis()).commit()) throw new IllegalStateException();
             return Uri.parse(ORIGIN + "/authorize/").buildUpon()
                     .appendQueryParameter("client_id", CLIENT).appendQueryParameter("redirect_uri", CALLBACK)
-                    .appendQueryParameter("response_type", "code").appendQueryParameter("scope", "openid profile")
+                    .appendQueryParameter("response_type", "code").appendQueryParameter("scope", "openid profile picture")
                     .appendQueryParameter("state", state).appendQueryParameter("code_challenge", challenge)
                     .appendQueryParameter("code_challenge_method", "S256").build();
         } catch (java.security.GeneralSecurityException error) {
@@ -57,7 +57,12 @@ final class AccountLink {
         preferences.edit().remove("oauth_state").remove("oauth_verifier").remove("oauth_started").apply();
     }
 
-    String finish(Uri uri) throws Exception {
+    static final class Profile {
+        final String name, picture;
+        Profile(String name, String picture) { this.name = name; this.picture = picture; }
+    }
+
+    Profile finish(Uri uri) throws Exception {
         String verifier = preferences.getString("oauth_verifier", "");
         long age = System.currentTimeMillis() - preferences.getLong("oauth_started", 0);
         if (!pending(uri) || verifier.isEmpty() || age < 0 || age > TIMEOUT_MS) throw new IllegalArgumentException();
@@ -83,12 +88,42 @@ final class AccountLink {
             if (name.isEmpty() || name.length() > 150 || profile.getString("sub").isEmpty()) {
                 throw new IllegalArgumentException();
             }
-            return name;
+            String picture = null;
+            try {
+                byte[] image = picture(access);
+                if (image != null) picture = Base64.encodeToString(image, Base64.NO_WRAP);
+            } catch (java.io.IOException ignored) {
+                // The profile remains usable when its image is temporarily unavailable.
+            }
+            return new Profile(name, picture);
         } finally {
             // Profile is a local snapshot. No account tokens are retained on the phone.
             revoke(refresh, "refresh_token");
             revoke(access, "access_token");
         }
+    }
+
+    private static byte[] picture(String access) throws java.io.IOException {
+        HttpsURLConnection http = (HttpsURLConnection) new URL(ORIGIN + "/api/v1/profile-picture/").openConnection();
+        http.setConnectTimeout(6000);
+        http.setReadTimeout(6000);
+        http.setInstanceFollowRedirects(false);
+        http.setUseCaches(false);
+        http.setRequestProperty("Authorization", "Bearer " + access);
+        try {
+            int status = http.getResponseCode();
+            if (status == 404) return null;
+            if (status != 200 || !"image/jpeg".equalsIgnoreCase(http.getContentType())) throw new java.io.IOException();
+            try (InputStream input = http.getInputStream(); ByteArrayOutputStream data = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[4096];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (data.size() + count > 256000) throw new java.io.IOException();
+                    data.write(buffer, 0, count);
+                }
+                return data.toByteArray();
+            }
+        } finally { http.disconnect(); }
     }
 
     private static void revoke(String token, String hint) {

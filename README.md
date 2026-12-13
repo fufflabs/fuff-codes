@@ -1,6 +1,6 @@
 # Fuff Codes für Android
 
-Fuff Codes erzeugt zeitbasierte Einmalcodes (TOTP) direkt auf dem Gerät. Die App setzt Android 11 oder neuer voraus. Die Paketkennung ist `id.fuff.authenticator`, die aktuelle Version ist 0.7.5.
+Fuff Codes erzeugt zeitbasierte Einmalcodes (TOTP) direkt auf dem Gerät. Die App setzt Android 11 oder neuer voraus. Die Paketkennung ist `id.fuff.authenticator`, die aktuelle Version ist 0.7.6.
 
 ## Einstieg
 
@@ -48,7 +48,7 @@ Microsoft Authenticator stellt Einmalcodes über sein Cloud-Backup wieder her. F
 
 ## Datenschutz und Wiederherstellung
 
-- Die Anmeldung nutzt OAuth mit PKCE (S256), einem zufälligen Statuswert und dem Umfang `openid profile`. Der Server liefert Konto-ID und Benutzernamen. Lokal bleiben der Name und der Zeitpunkt der Verbindung. Die App versucht, erhaltene Tokens anschließend zu widerrufen, und speichert sie nicht dauerhaft.
+- Die Anmeldung nutzt OAuth mit PKCE (S256), einem zufälligen Statuswert und dem Umfang `openid profile picture`. Der Server liefert Konto-ID und Benutzernamen. Lokal bleiben der Name, das Profilbild und der Zeitpunkt der Verbindung. Die App versucht, erhaltene Tokens anschließend zu widerrufen, und speichert sie nicht dauerhaft.
 - Fuff ID prüft das aufrufende Paket, die Signatur und die Anfrage. Der direkte Rückweg funktioniert ab Fuff ID 1.0.28. Ab 1.0.29 erscheint die Kennzeichnung „Offizielle Fuff-App“ im Freigabedialog. Im Browser fehlt diese Kennzeichnung.
 - Die Einmalcodes funktionieren nach der Einrichtung offline. Der Tresor liegt verschlüsselt im privaten No-Backup-Verzeichnis. Sein AES-256-GCM-Schlüssel liegt im Android Keystore. Die App-Sperre schützt die Oberfläche mit starker Android-Biometrie oder der Gerätesperre. Sie erzeugt keinen weiteren Verschlüsselungsschlüssel.
 - Der geheime Einrichtungsschlüssel wird beim Bearbeiten nicht angezeigt. Der Zugriff auf Kamera und einzelne Dateien erfolgt erst bei der jeweiligen Aktion. Die App markiert kopierte Codes als sensibel und versucht, sie nach 10, 20 oder 30 Sekunden, spätestens bei ihrem Ablauf, zu löschen. Android kann dies im Hintergrund verhindern. Bei Rückkehr prüft die App, ob noch derselbe Zwischenablageeintrag aktiv ist. Nach Prozessende ist die Löschung nicht garantiert.

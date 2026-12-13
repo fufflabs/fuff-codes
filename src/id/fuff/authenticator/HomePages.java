@@ -84,7 +84,29 @@ final class HomePages {
             TextView avatar = ui.center(initials, 32, 0xff241933, 700);
             avatar.setBackground(ui.gradient(0xffe6d9fc, 0xffb392fa, 42));
             avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            id.addView(avatar, ui.dp(70), ui.dp(70));
+            View portrait = avatar;
+            String encoded = prefs.getString("linked_picture", null);
+            if (encoded != null && encoded.length() < 350000) {
+                try {
+                    byte[] data = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT);
+                    android.graphics.BitmapFactory.Options info = new android.graphics.BitmapFactory.Options();
+                    info.inJustDecodeBounds = true;
+                    android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, info);
+                    if (info.outWidth > 0 && info.outHeight > 0 && info.outWidth <= 1024 && info.outHeight <= 1024) {
+                        android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length);
+                        if (bitmap != null) {
+                            ImageView image = new ImageView(host);
+                            image.setImageBitmap(bitmap);
+                            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                            image.setBackground(ui.shape(SURFACE, 35));
+                            image.setClipToOutline(true);
+                            image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                            portrait = image;
+                        }
+                    }
+                } catch (IllegalArgumentException ignored) { }
+            }
+            id.addView(portrait, ui.dp(70), ui.dp(70));
             TextView title = ui.center(name, 25, WHITE, 680);
             title.setMaxLines(3);
             title.setEllipsize(android.text.TextUtils.TruncateAt.END);

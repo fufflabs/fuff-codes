@@ -964,18 +964,19 @@ public final class MainActivity extends Activity implements CodesPage.Host, Tour
         linking = true;
         render();
         IO.execute(() -> {
-            String name = null;
+            AccountLink.Profile result = null;
             boolean failed = false;
             try {
-                name = account.finish(uri);
-                if (name != null && !prefs.edit().putString("linked_name", name)
+                result = account.finish(uri);
+                if (result != null && !prefs.edit().putString("linked_name", result.name)
+                        .putString("linked_picture", result.picture)
                         .putLong("profile_time", System.currentTimeMillis())
                         .putBoolean("onboarding_complete", true).commit()) throw new IllegalStateException();
             } catch (Exception problem) {
                 failed = true;
             }
             String text = failed ? "Anmeldung fehlgeschlagen. Versuche es erneut."
-                    : name == null ? "Anmeldung abgebrochen" : "Fuff ID verbunden";
+                    : result == null ? "Anmeldung abgebrochen" : "Fuff ID verbunden";
             runOnUiThread(() -> {
                 linking = false;
                 if (isDestroyed() || isFinishing()) return;
@@ -992,7 +993,7 @@ public final class MainActivity extends Activity implements CodesPage.Host, Tour
         if (linking) return;
         sheets.confirm("Verbindung trennen?", "Dein Profil wird entfernt. Die Einmalcodes bleiben auf diesem Gerät verfügbar.",
                 "Trennen", () -> {
-                    prefs.edit().remove("linked_name").remove("profile_time").remove("oauth_state")
+                    prefs.edit().remove("linked_name").remove("linked_picture").remove("profile_time").remove("oauth_state")
                             .remove("oauth_verifier").remove("oauth_started").apply();
                     render();
                     notice("Verbindung getrennt");
