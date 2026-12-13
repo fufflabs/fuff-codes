@@ -1,6 +1,6 @@
 # Fuff Codes für Android
 
-Fuff Codes erzeugt zeitbasierte Einmalcodes (TOTP) direkt auf dem Gerät. Die App setzt Android 11 oder neuer voraus. Die Paketkennung ist `id.fuff.authenticator`, die aktuelle Version ist 0.7.4.
+Fuff Codes erzeugt zeitbasierte Einmalcodes (TOTP) direkt auf dem Gerät. Die App setzt Android 11 oder neuer voraus. Die Paketkennung ist `id.fuff.authenticator`, die aktuelle Version ist 0.7.5.
 
 ## Einstieg
 
