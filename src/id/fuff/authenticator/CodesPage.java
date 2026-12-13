@@ -15,11 +15,13 @@ import static id.fuff.authenticator.FuffUi.*;
 
 /** The search field and ListView survive tab switches. Only visible rows have a running timer. */
 final class CodesPage extends LinearLayout {
-    static final String[] SORTS = {"Favoriten zuerst", "Dienst A–Z", "Zuletzt hinzugefügt", "Nach Gruppe"};
+    static final String[] SORTS = {"Favoriten zuerst", "Dienst A–Z", "Zuletzt hinzugefügt", "Nach Gruppe", "Eigene Reihenfolge"};
     interface Host extends CodeFace.Actions {
         void addCode();
         void restore();
         void filters();
+        void quick(Entry entry, boolean delete);
+        void reorder(List<Entry> source, List<Entry> visible, int from, int to);
         void mask();
         boolean linked();
     }
@@ -33,7 +35,7 @@ final class CodesPage extends LinearLayout {
     private final ImageButton filter, clear;
     private final Button activeFilters;
     private final FrameLayout body;
-    private final ListView list;
+    private final CardList list;
     private final Adapter adapter = new Adapter();
     private List<Entry> all = new ArrayList<>(), shown = new ArrayList<>();
     private View onboardingAdd;
@@ -98,7 +100,7 @@ final class CodesPage extends LinearLayout {
         body = new FrameLayout(getContext());
         body.setClipChildren(true);
         addView(body, new LayoutParams(MATCH, 0, 1f));
-        list = new ListView(getContext());
+        list = new CardList(ui, host, body);
         list.setSelector(new ColorDrawable(Color.TRANSPARENT));
         list.setDivider(new ColorDrawable(Color.TRANSPARENT));
         list.setDividerHeight(ui.dp(11));
@@ -131,6 +133,10 @@ final class CodesPage extends LinearLayout {
         });
     }
 
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        return !isEnabled() || super.dispatchTouchEvent(event);
+    }
+
     void update(List<Entry> entries, boolean resetScroll) {
         boolean empty = entries.isEmpty();
         all = entries;
@@ -158,7 +164,9 @@ final class CodesPage extends LinearLayout {
     }
 
     private void refreshList(boolean resetScroll) {
+        list.cancelGesture();
         shown = query.select(all);
+        list.items(all, shown);
         clear.setVisibility(query.query.isEmpty() ? GONE : VISIBLE);
         filter.setBackground(ui.ripple(query.filtered() || query.sort != Codes.FAVORITES ? LILAC : SURFACE, 18));
         filter.setImageDrawable(ui.glyph(R.drawable.ic_sliders_horizontal,
@@ -213,11 +221,14 @@ final class CodesPage extends LinearLayout {
 
     void refresh(long now) {
         if (!isShown()) return;
+        list.refreshLift(now);
         for (int i = 0; i < list.getChildCount(); i++) {
             View v = list.getChildAt(i);
-            if (v instanceof CodeFace) ((CodeFace)v).refresh(now);
+            ((CardList.Row)v).face.refresh(now);
         }
     }
+
+    boolean cancelGesture() { return list.cancelGesture(); }
 
     void toTop() {
         if (shown.isEmpty()) return;
@@ -234,8 +245,10 @@ final class CodesPage extends LinearLayout {
     }
 
     void forget() {
-        for (int i = 0; i < list.getChildCount(); i++) ((CodeFace)list.getChildAt(i)).reset();
+        list.cancelGesture();
+        for (int i = 0; i < list.getChildCount(); i++) ((CardList.Row)list.getChildAt(i)).face.reset();
         all = shown = new ArrayList<>();
+        list.items(all, shown);
         list.setAdapter(null);
     }
 
@@ -248,7 +261,7 @@ final class CodesPage extends LinearLayout {
         }
         @Override public boolean hasStableIds() { return true; }
         public View getView(int position, View recycled, ViewGroup parent) {
-            CodeFace card = recycled instanceof CodeFace ? (CodeFace) recycled : new CodeFace(ui, host, false);
+            CardList.Row card = recycled instanceof CardList.Row ? (CardList.Row) recycled : list.new Row();
             card.bind(getItem(position));
             return card;
         }

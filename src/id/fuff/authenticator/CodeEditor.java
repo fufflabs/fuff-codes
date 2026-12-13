@@ -1,6 +1,8 @@
 package id.fuff.authenticator;
 
 import android.text.InputType;
+import android.hardware.fingerprint.FingerprintManager;
+import android.os.CancellationSignal;
 import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
@@ -64,10 +66,59 @@ final class CodeEditor {
         });
     }
 
-    private void delete(Entry entry) {
-        sheets.confirm("Eintrag löschen?", "Der Code für " + entry.service
-                + " wird auf diesem Gerät entfernt. Stelle vorher sicher, dass du dich weiterhin beim Dienst anmelden kannst.",
-                "Löschen", () -> host.store(entry, null, "Eintrag gelöscht"));
+    private CancellationSignal deletion;
+
+    void cancelDeletion() {
+        if (deletion != null) sheets.closeNow();
+    }
+
+    void delete(Entry entry) {
+        String who = entry.service;
+        if (!entry.account.isEmpty() && !ui.preferences.getBoolean("hide_accounts", false))
+            who += " (" + entry.account + ")";
+        sheets.confirm("Eintrag löschen?", "Der Code für " + who
+                + " wird von diesem Gerät entfernt. Bestätige anschließend mit deinem Fingerabdruck.",
+                "Löschen", () -> fingerprint(entry));
+        sheets.onClose(host::closeActions);
+    }
+
+    // BiometricPrompt cannot restrict the modality to fingerprints on Android.
+    @SuppressWarnings("deprecation")
+    private void fingerprint(Entry entry) {
+        FingerprintManager manager = host.getSystemService(FingerprintManager.class);
+        if (manager == null || !manager.isHardwareDetected() || !manager.hasEnrolledFingerprints()) {
+            host.notice("Zum Löschen ist ein eingerichteter Fingerabdruck erforderlich.");
+            return;
+        }
+        LinearLayout form = sheets.open("Mit Fingerabdruck bestätigen");
+        TextView hint = ui.note(form, "Lege den Finger auf den Sensor, um den Code für "
+                + entry.service + " zu löschen.", 20);
+        ui.add(form, ui.quiet("Abbrechen", sheets::closeNow), 14);
+        CancellationSignal request = new CancellationSignal();
+        deletion = request;
+        sheets.onClose(() -> {
+            deletion = null;
+            request.cancel();
+        });
+        manager.authenticate(null, request, 0, new FingerprintManager.AuthenticationCallback() {
+            @Override public void onAuthenticationFailed() {
+                if (deletion == request) hint.setText("Nicht erkannt. Versuche es erneut.");
+            }
+            @Override public void onAuthenticationHelp(int code, CharSequence text) {
+                if (deletion == request) hint.setText(text);
+            }
+            @Override public void onAuthenticationError(int code, CharSequence text) {
+                if (deletion != request) return;
+                sheets.closeNow();
+                host.notice(text.toString());
+            }
+            @Override public void onAuthenticationSucceeded(FingerprintManager.AuthenticationResult result) {
+                if (deletion != request || request.isCanceled() || !sheets.acceptingInput()) return;
+                sheets.closeNow();
+                if (host.available() && host.entries().contains(entry))
+                    host.store(entry, null, "Eintrag gelöscht");
+            }
+        }, null);
     }
 
     private static String parameters(Entry entry) {
@@ -139,7 +190,7 @@ final class CodeEditor {
                 Entry saved = new Entry(manual ? UUID.randomUUID().toString() : source.id,
                         title, user, manual ? secret.getText().toString() : source.key,
                         manual ? details.algorithm : source.algorithm, manual ? details.digits : source.digits,
-                        period, favorite.isChecked(), category);
+                        period, favorite.isChecked(), category, existing ? source.rank : Integer.MAX_VALUE);
                 if (!existing && Codes.additions(host.entries(), Collections.singletonList(saved)).isEmpty()) {
                     host.notice("Dieser Schlüssel ist schon eingerichtet.");
                     return;

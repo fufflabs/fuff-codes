@@ -15,7 +15,7 @@ import static id.fuff.authenticator.FuffUi.*;
 final class TourOverlay extends FrameLayout {
     enum Step {
         ADD(Dock.CODES, "Code hinzufügen", "Scanne einen QR-Code oder gib den Schlüssel ein."),
-        COPY(Dock.CODES, "Dein Einmalcode", "Tippe zum Kopieren. Der Ring zeigt die Restzeit."),
+        COPY(Dock.CODES, "Dein Einmalcode", "Tippe auf die Zahl zum Kopieren. Wische über den Namen für Aktionen oder halte ihn zum Verschieben gedrückt."),
         FILTER(Dock.CODES, "Schnell finden", "Suche einen Dienst oder filtere nach Gruppe und Favoriten."),
         PROFILE(Dock.PROFILE, "Dein Profil", "Hier siehst du deine Fuff ID. Die Codes bleiben auf dem Gerät."),
         LOCK(Dock.SETTINGS, "App sperren", "Entsperre deine Codes mit der Gerätesperre oder per Fingerabdruck."),

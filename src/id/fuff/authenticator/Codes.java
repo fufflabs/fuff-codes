@@ -12,7 +12,7 @@ import java.util.TreeMap;
 
 /** Queries are local to the unlocked vault. No search terms or category names in preferences. */
 final class Codes {
-    static final int FAVORITES = 0, NAME = 1, NEWEST = 2, GROUP = 3;
+    static final int FAVORITES = 0, NAME = 1, NEWEST = 2, GROUP = 3, MANUAL = 4;
 
     String query = "";
     String group = "";
@@ -60,7 +60,7 @@ final class Codes {
         for (Entry entry : entries) {
             updated.add(entry.group.equalsIgnoreCase(group)
                     ? new Entry(entry.id, entry.service, entry.account, entry.key, entry.algorithm,
-                            entry.digits, entry.period, entry.favorite, label)
+                            entry.digits, entry.period, entry.favorite, label, entry.rank)
                     : entry);
         }
         return updated;
@@ -81,6 +81,10 @@ final class Codes {
             result.add(entry);
         }
         if (result.size() < 2) return result;
+        if (sort == MANUAL) {
+            result.sort(Comparator.comparingInt(e -> e.rank));
+            return result;
+        }
         if (sort == NEWEST) {
             java.util.Collections.reverse(result);
             return result;
@@ -102,6 +106,29 @@ final class Codes {
             return diff != 0 ? diff : name.compare(a, b);
         });
         return result;
+    }
+
+    // Keep insertion order intact. Filtered-out entries retain their slots.
+    static List<Entry> move(List<Entry> all, List<Entry> visible, int from, int to) {
+        if (from == to) return all;
+        List<Entry> ordered = new ArrayList<>(visible);
+        ordered.add(to, ordered.remove(from));
+        Set<Entry> slots = new HashSet<>(visible);
+        List<Entry> base = new ArrayList<>(all);
+        base.sort(Comparator.comparingInt(e -> e.rank));
+        java.util.Map<Entry, Integer> ranks = new java.util.HashMap<>();
+        int next = 0;
+        for (int i = 0; i < base.size(); i++) {
+            Entry old = base.get(i);
+            ranks.put(slots.contains(old) ? ordered.get(next++) : old, i);
+        }
+        List<Entry> updated = new ArrayList<>();
+        for (Entry e : all) {
+            int rank = ranks.get(e);
+            updated.add(rank == e.rank ? e : new Entry(e.id, e.service, e.account, e.key,
+                    e.algorithm, e.digits, e.period, e.favorite, e.group, rank));
+        }
+        return updated;
     }
 
     static String format(String code) {
@@ -143,7 +170,7 @@ final class Codes {
         for (Entry e : backup) {
             Entry old = byId.remove(e.id);
             if (old == null || !e.service.equals(old.service) || !e.account.equals(old.account)
-                    || !e.group.equals(old.group) || e.favorite != old.favorite
+                    || !e.group.equals(old.group) || e.rank != old.rank || e.favorite != old.favorite
                     || !identity(e).equals(identity(old))) return false;
         }
         return byId.isEmpty();

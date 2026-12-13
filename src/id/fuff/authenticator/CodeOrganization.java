@@ -82,7 +82,7 @@ final class CodeOrganization {
             String group = groups ? suggestion.group : current.group;
             result.add(name.equals(current.service) && group.equals(current.group) ? current
                     : new Entry(current.id, name, current.account, current.key, current.algorithm,
-                            current.digits, current.period, current.favorite, group));
+                            current.digits, current.period, current.favorite, group, current.rank));
         }
         return result;
     }

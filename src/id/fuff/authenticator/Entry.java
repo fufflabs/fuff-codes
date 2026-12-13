@@ -9,7 +9,7 @@ import org.json.JSONObject;
 
 final class Entry {
     final String id, service, account, key, algorithm, group;
-    final int digits, period;
+    final int digits, period, rank;
     final boolean favorite;
 
     Entry(String id, String service, String account, String key, String algorithm,
@@ -19,6 +19,12 @@ final class Entry {
 
     Entry(String id, String service, String account, String key, String algorithm,
           int digits, int period, boolean favorite, String group) {
+        this(id, service, account, key, algorithm, digits, period, favorite, group, Integer.MAX_VALUE);
+    }
+
+    Entry(String id, String service, String account, String key, String algorithm,
+          int digits, int period, boolean favorite, String group, int rank) {
+        this.rank = rank;
         this.group = group.trim();
         this.id = UUID.fromString(id).toString();
         this.service = service.trim();
@@ -63,17 +69,17 @@ final class Entry {
     static Entry read(JSONObject data) throws JSONException {
         return new Entry(data.getString("id"), data.getString("service"), data.getString("account"),
                 data.getString("key"), data.getString("algorithm"), data.getInt("digits"),
-                data.getInt("period"), data.getBoolean("favorite"), data.optString("group", ""));
+                data.getInt("period"), data.getBoolean("favorite"), data.optString("group", ""), data.optInt("rank", Integer.MAX_VALUE));
     }
 
     JSONObject write() throws JSONException {
         return new JSONObject().put("id", id).put("service", service).put("account", account)
                 .put("key", key).put("algorithm", algorithm).put("digits", digits)
-                .put("period", period).put("favorite", favorite).put("group", group);
+                .put("period", period).put("favorite", favorite).put("group", group).put("rank", rank);
     }
 
     Entry named(String service, String account, boolean favorite) {
-        return new Entry(id, service, account, key, algorithm, digits, period, favorite, group);
+        return new Entry(id, service, account, key, algorithm, digits, period, favorite, group, rank);
     }
 
     String code(long seconds) {

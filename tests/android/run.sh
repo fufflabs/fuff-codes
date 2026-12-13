@@ -30,7 +30,7 @@ openssl pkcs8 -topk8 -nocrypt -in "$build/test.pem" -outform DER -out "$FUFF_SIG
 bash "$build/build.sh"
 adb install -t --no-incremental "$build/dist/Fuff-Codes.apk"
 installed=1
-if (( $# == 0 )); then set -- links standard flows organize compact privacy sheets files; fi
+if (( $# == 0 )); then set -- links standard flows gestures organize compact privacy sheets files; fi
 capture=false
 if [[ -n ${FUFF_TEST_IMAGES:-} ]]; then
     capture=true
@@ -38,7 +38,7 @@ if [[ -n ${FUFF_TEST_IMAGES:-} ]]; then
 fi
 for phase in "$@"; do
     case "$phase" in
-        links|standard|flows|organize|compact|files|auth|privacy|sheets|motion) ;;
+        links|standard|flows|gestures|organize|compact|files|auth|privacy|sheets|motion) ;;
         *) echo "Unknown test suite $phase" >&2; exit 2 ;;
     esac
     echo "Testing $phase"

@@ -29,6 +29,7 @@ final class Sheets {
     }
 
     boolean showing() { return scrim != null; }
+    boolean acceptingInput() { return showing() && !closing; }
 
     LinearLayout open(String title) { return open(title, null); }
 

@@ -126,6 +126,10 @@ final class CodeFace extends LinearLayout {
         }
     }
 
+    boolean header(float x, float y) {
+        return y >= 0 && y < getChildAt(0).getBottom() && x >= 0 && x < getWidth() - ui.dp(54);
+    }
+
     void bind(Entry entry) {
         if (bound != entry || hideAccounts != ui.preferences.getBoolean("hide_accounts", false)) {
             hideAccounts = ui.preferences.getBoolean("hide_accounts", false);

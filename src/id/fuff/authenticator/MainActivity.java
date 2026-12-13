@@ -185,6 +185,8 @@ public final class MainActivity extends Activity implements CodesPage.Host, Tour
 
     @Override protected void onPause() {
         active = false;
+        if (codes != null) codes.cancelGesture();
+        editor.cancelDeletion();
         timer.removeCallbacks(tick);
         conceal();
         super.onPause();
@@ -211,6 +213,7 @@ public final class MainActivity extends Activity implements CodesPage.Host, Tour
         if (sheets.showing()) { sheets.goBack(); return; }
         if (tour != null) { tour.back(); return; }
         if (codes != null) {
+            if (screen == CODES && codes.cancelGesture()) return;
             if (screen == CODES && codes.closeSearch()) return;
             if (screen == CODES && (!query.query.isEmpty() || query.filtered())) {
                 showList(false);
@@ -464,6 +467,7 @@ public final class MainActivity extends Activity implements CodesPage.Host, Tour
 
     private void select(int next, boolean user) {
         if (codes == null || busy || (tour != null && user)) return;
+        codes.cancelGesture();
         destinations.prepare(next, entries, linking);
         if (screen == next) {
             if (user) {
@@ -671,6 +675,20 @@ public final class MainActivity extends Activity implements CodesPage.Host, Tour
         editor.options(entry);
     }
 
+    void closeActions() { if (codes != null) codes.cancelGesture(); }
+
+    @Override public void quick(Entry entry, boolean delete) {
+        if (!available() || !entries.contains(entry)) return;
+        codes.closeSearch();
+        if (delete) editor.delete(entry);
+        else editor.edit(entry, true);
+    }
+
+    @Override public void reorder(List<Entry> source, List<Entry> visible, int from, int to) {
+        if (!available() || entries != source) return;
+        save(Codes.move(source, visible, from, to), false, false, null, Codes.MANUAL);
+    }
+
     void store(Entry before, Entry after, String message) {
         if (!available()) return;
         List<Entry> updated = new ArrayList<>(entries);
@@ -704,7 +722,16 @@ public final class MainActivity extends Activity implements CodesPage.Host, Tour
         if (!available()) return;
         boolean first = entries.isEmpty() && !updated.isEmpty();
         int generation = loadGeneration;
-        busy(true, "Speichern …");
+        boolean dragging = message == null && Integer.valueOf(Codes.MANUAL).equals(sort);
+        int previous = query.sort;
+        int row = dragging ? codes.first() : 0, offset = dragging ? codes.offset() : 0;
+        if (dragging) {
+            busy = true;
+            codes.setEnabled(false);
+            query.sort = Codes.MANUAL;
+            codes.update(updated, false);
+            codes.position(row, offset);
+        } else busy(true, "Speichern …");
         IO.execute(() -> {
             boolean ok = false;
             try {
@@ -721,19 +748,25 @@ public final class MainActivity extends Activity implements CodesPage.Host, Tour
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 busy(false, null);
+                if (dragging) {
+                    if (codes != null) codes.setEnabled(true);
+                    if (!saved) query.sort = previous;
+                }
                 if (saved && sort != null) query.sort = sort;
                 if (!unlocked || generation != loadGeneration) return;
                 if (!saved) {
+                    if (dragging) refreshHome(false);
                     notice("Speichern fehlgeschlagen. Prüfe den freien Speicher.");
                     return;
                 }
                 sheets.closeNow();
                 entries = updated;
                 if (added || imported) query.clearFilters();
-                refreshHome(added || imported || sort != null);
+                refreshHome(added || imported || (sort != null && !dragging));
+                if (dragging) codes.position(row, offset);
                 if (added || imported) select(CODES, true);
                 if (first && !prefs.getBoolean("code_tips_complete", false)) openTour(true);
-                else notice(message);
+                else if (message != null) notice(message);
                 resumeActions();
             });
         });

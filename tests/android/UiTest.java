@@ -306,6 +306,10 @@ public final class UiTest extends Instrumentation {
         tap("Optionen für Cloud");
         tap("Eintrag löschen");
         tap("Löschen");
+        check(new Vault(a).load().size() == 1, "no deletion without fingerprint");
+        close();
+        seed(0, false);
+        launch();
         until("Dein erster Code");
         tap("Codes");
         until("Dein erster Code");
@@ -452,6 +456,10 @@ public final class UiTest extends Instrumentation {
         tap("Optionen für Beispiel, mika");
         tap("Eintrag löschen");
         tap("Löschen");
+        check(new Vault(a).load().size() == 1, "no deletion without fingerprint");
+        close();
+        seed(0, false);
+        launch();
         until("Dein erster Code");
         receive(MainActivity.IMPORT, LocalFiles.BACKUP);
         until("Backup-Passwort");
@@ -522,6 +530,55 @@ public final class UiTest extends Instrumentation {
         launch();
         until("GitHub");
         report("lock, resume, file and disable OK");
+    }
+
+    void gesture(float dx, float dy, boolean hold) {
+        long start = SystemClock.uptimeMillis();
+        int[] pos = new int[2];
+        runOnMainSync(() -> {
+            View v = find(root(), "GitHub");
+            v.getLocationOnScreen(pos);
+            pos[0] += v.getWidth() / 2;
+            pos[1] += v.getHeight() / 2;
+        });
+        for (int i = 0; i <= 11; i++) {
+            float f = Math.min(1, i / 10f);
+            int type = i == 0 ? MotionEvent.ACTION_DOWN : i == 11 ? MotionEvent.ACTION_UP : MotionEvent.ACTION_MOVE;
+            MotionEvent event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), type,
+                    pos[0] + dx*f, pos[1] + dy*f, 0);
+            event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            sendPointerSync(event);
+            event.recycle();
+            SystemClock.sleep(hold && i == 0 ? ViewConfiguration.getLongPressTimeout() + 200 : 20);
+        }
+        waitStable();
+    }
+
+    void gestures() throws Exception {
+        seed(3, false);
+        launch();
+        until("GitHub");
+        waitStable();
+        float dp = a.getResources().getDisplayMetrics().density;
+        gesture(-85*dp, 0, false);
+        tap("Löschen");
+        until("Eintrag löschen?");
+        tap("Abbrechen");
+        check(new Vault(a).load().size() == 3, "cancel swipe delete");
+        gesture(85*dp, 0, false);
+        tap("Bearbeiten");
+        until("Eintrag bearbeiten");
+        tap("Schließen");
+        gesture(0, 123*dp, true);
+        Codes q = new Codes();
+        q.sort = Codes.MANUAL;
+        check(q.select(new Vault(a).load()).get(1).service.equals("GitHub"), "saved drag");
+        close();
+        launch();
+        until("GitHub");
+        check(getTargetContext().getSharedPreferences("settings", 0).getInt("sort", -1)
+                == Codes.MANUAL, "manual sort restored");
+        report("swipe left, cancel, edit and drag OK");
     }
 
     void organize() throws Exception {
@@ -849,6 +906,7 @@ public final class UiTest extends Instrumentation {
             authentication();
             return;
         }
+        if ("gestures".equals(args.getString("type"))) { gestures(); return; }
         if ("organize".equals(args.getString("type"))) {
             organize();
             return;
