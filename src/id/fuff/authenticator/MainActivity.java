@@ -428,7 +428,9 @@ public final class MainActivity extends Activity implements CodesPage.Host, Tour
         content.addView(home, new FrameLayout.LayoutParams(width, MATCH, Gravity.CENTER_HORIZONTAL));
         pages = new FrameLayout(this);
         home.addView(pages, new LinearLayout.LayoutParams(MATCH, 0, 1f));
-        dock = new Dock(ui, index -> select(index, true), () -> destinations.help());
+        dock = new Dock(ui, index -> select(index, true), () -> {
+            if (available() && tour == null) destinations.help(screen == CODES);
+        });
         home.addView(dock, new LinearLayout.LayoutParams(MATCH, WRAP));
         codes = new CodesPage(ui, this, query);
         destinations = new HomePages(this, ui, sheets);
@@ -682,7 +684,23 @@ public final class MainActivity extends Activity implements CodesPage.Host, Tour
         save(updated, before == null, false, message);
     }
 
+    void organize(List<Entry> original, List<Entry> updated, Integer sort) {
+        if (!available() || entries != original) return;
+        if (updated.equals(original)) {
+            if (sort == null) return;
+            query.sort = sort;
+            applyFilter(true);
+            notice("Reihenfolge geändert");
+            return;
+        }
+        save(updated, false, false, "Codes organisiert", sort);
+    }
+
     void save(List<Entry> updated, boolean added, boolean imported, String message) {
+        save(updated, added, imported, message, null);
+    }
+
+    private void save(List<Entry> updated, boolean added, boolean imported, String message, Integer sort) {
         if (!available()) return;
         boolean first = entries.isEmpty() && !updated.isEmpty();
         int generation = loadGeneration;
@@ -693,6 +711,7 @@ public final class MainActivity extends Activity implements CodesPage.Host, Tour
                 vault.save(updated);
                 SharedPreferences.Editor change = prefs.edit().putBoolean("changed", true);
                 if (imported) change.putLong("import_time", System.currentTimeMillis());
+                if (sort != null) change.putInt("sort", sort);
                 change.apply();
                 ok = true;
             } catch (Exception issue) {
@@ -702,6 +721,7 @@ public final class MainActivity extends Activity implements CodesPage.Host, Tour
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 busy(false, null);
+                if (saved && sort != null) query.sort = sort;
                 if (!unlocked || generation != loadGeneration) return;
                 if (!saved) {
                     notice("Speichern fehlgeschlagen. Prüfe den freien Speicher.");
@@ -710,7 +730,7 @@ public final class MainActivity extends Activity implements CodesPage.Host, Tour
                 sheets.closeNow();
                 entries = updated;
                 if (added || imported) query.clearFilters();
-                refreshHome(added || imported);
+                refreshHome(added || imported || sort != null);
                 if (added || imported) select(CODES, true);
                 if (first && !prefs.getBoolean("code_tips_complete", false)) openTour(true);
                 else notice(message);

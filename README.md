@@ -1,6 +1,6 @@
 # Fuff Codes für Android
 
-Fuff Codes erzeugt zeitbasierte Einmalcodes (TOTP) direkt auf dem Gerät. Die App setzt Android 11 oder neuer voraus. Die Paketkennung ist `id.fuff.authenticator`, die aktuelle Version ist 0.7.1.
+Fuff Codes erzeugt zeitbasierte Einmalcodes (TOTP) direkt auf dem Gerät. Die App setzt Android 11 oder neuer voraus. Die Paketkennung ist `id.fuff.authenticator`, die aktuelle Version ist 0.7.2.
 
 ## Einstieg
 
@@ -24,6 +24,10 @@ Die Einführung zeigt bei leerem Tresor fünf Stationen. Kopieren und Filtern fo
 | Bedienung | Schwebende Tab-Leiste, eigene Hilfe, kontextbezogene Einführung, skalierbare Schrift, optional weniger Bewegung und Haptik |
 
 Die [Entwurfsentscheidungen und Quellen](docs/gestaltung.md) erklären die Navigation, den Vergleich mit Apple und PayPal sowie die Android-spezifischen Anpassungen.
+
+## Codes mit Fuffel organisieren
+
+Öffne im Tab „Codes“ die Wolke und wähle „Codes sortieren und Gruppen erstellen“. Fuffel schlägt auf dem Gerät passende Gruppen und einheitliche Dienstnamen vor. Es verwendet feste Regeln für bekannte Dienste und bereits gruppierte Konten. Wähle die gewünschten Änderungen, prüfe die Vorschau und tippe auf „Auswahl übernehmen“. Die Einmalcodes und ihre Einrichtungsschlüssel bleiben erhalten.
 
 ## Codes aus einer anderen App übernehmen
 

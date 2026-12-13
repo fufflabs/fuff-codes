@@ -578,6 +578,34 @@ public final class UiTest extends Instrumentation {
                     });
         until("GitHub");
         report("groups, favorites, switches, skip and repeated tab changes OK");
+
+        String organize = "Codes sortieren und Gruppen erstellen";
+        tap("Profil");
+        tap("Fuffel-Hilfe öffnen");
+        check(!visible(organize), "organizer is absent in Profile");
+        tap("Schließen");
+        tap("Einstellungen");
+        tap("Fuffel-Hilfe öffnen");
+        check(!visible(organize), "organizer is absent in Settings");
+        tap("Schließen");
+        tap("Codes");
+        tap("Fuffel-Hilfe öffnen");
+        tap(organize);
+        tap("Gruppen zuweisen oder erstellen");
+        until("Vorgeschlagene Änderungen");
+        tap("Schließen");
+        check(Codes.groups(new Vault(a).load()).isEmpty(), "dismiss discards suggestions");
+        tap("Fuffel-Hilfe öffnen");
+        tap(organize);
+        tap("Gruppen zuweisen oder erstellen");
+        tap("Reihenfolge ändern");
+        tap("Nach Gruppe sortieren");
+        tap("Auswahl übernehmen");
+        until("Codes organisiert");
+        check(Codes.members(new Vault(a).load(), "Entwicklung") > 0, "saved proposed groups");
+        check(a.getSharedPreferences("settings", 0).getInt("sort", -1) == Codes.GROUP,
+                "saved proposed order");
+        report("organizer context, preview, discard and confirmation OK");
     }
 
     void motion() throws Exception {

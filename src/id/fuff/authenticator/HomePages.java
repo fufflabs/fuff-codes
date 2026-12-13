@@ -281,7 +281,9 @@ final class HomePages {
         });
     }
 
-    void help() {
+    void help() { help(false); }
+
+    void help(boolean fromCodes) {
         LinearLayout panel = sheets.open("Hilfe");
         if (ui.showCloud()) {
             ImageView image = ui.cloud(HAPPY);
@@ -298,6 +300,11 @@ final class HomePages {
         ui.item(group, R.drawable.ic_shield_check, "Was bleibt auf dem Gerät?", null,
                 () -> answer("Deine Daten", "Bei der Anmeldung erhält Fuff Codes deine Konto-ID und deinen Nutzernamen. Nur der Name bleibt im Profil. Deine Schlüssel und Gruppennamen bleiben im lokalen Tresor. Gib Codes nur direkt beim richtigen Dienst ein.", null, null));
         ui.item(group, R.drawable.ic_smartphone, "Ich wechsle mein Handy", null, this::backupMenu);
+        if (fromCodes) {
+            LinearLayout tools = ui.group(panel, 12);
+            ui.item(tools, R.drawable.ic_sliders_horizontal, "Codes sortieren und Gruppen erstellen",
+                    "Vorschläge prüfen", () -> new OrganizationSheet(host, ui, sheets).open(() -> help(true)));
+        }
     }
 
     private void answer(String title, String info, String action, Runnable next) {
